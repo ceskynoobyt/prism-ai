@@ -25,6 +25,8 @@ class QNetworkReply;
 
 namespace Ai {
 
+class SadSteveWidget;
+
 class AiChatPanel : public QDockWidget
 {
     Q_OBJECT
@@ -77,6 +79,7 @@ class AiChatPanel : public QDockWidget
     QToolButton* m_settingsButton = nullptr;
 
     QList<QJsonObject> m_history;
+    SadSteveWidget* m_emptyState = nullptr;
     QString m_context;  // current instance name ("" = none)
     bool m_busy = false;
     int m_rounds = 0;

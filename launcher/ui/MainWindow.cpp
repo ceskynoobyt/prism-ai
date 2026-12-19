@@ -43,6 +43,7 @@
 #include "InstanceList.h"
 #include "ai/AiChatDialog.h"
 #include "ai/AiChatPanel.h"
+#include "settings/SettingsObject.h"
 #include "FileSystem.h"
 
 #include "MainWindow.h"
@@ -76,6 +77,10 @@
 #include <QTextEdit>
 #include <QToolBar>
 #include <QToolButton>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QPushButton>
 #include <QPlainTextEdit>
 #include <QWidget>
@@ -191,6 +196,58 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
                         m_aiChatPanel->setContextInstance(QString());
                     }
                 });
+
+        // ADR-0031: persistent, dismissible connect-nag until an endpoint is configured (annoying by design)
+        if (APPLICATION->settings()->get("AiApiBaseUrl").toString().trimmed().isEmpty() ||
+            APPLICATION->settings()->get("AiModel").toString().trimmed().isEmpty()) {
+            auto* nag = new QLabel(this);
+            nag->setText(tr("  🤖 The assistant isn't connected yet — open AI Assistant → ⚙ AI settings to plug in your endpoint."));
+            nag->setStyleSheet("background:#2b2b2b; color:#e6e6e6; padding:6px 10px; border-radius:6px;");
+            auto* dismiss = new QToolButton(this);
+            dismiss->setText(tr("✕"));
+            dismiss->setAutoRaise(true);
+            dismiss->setToolTip(tr("Dismiss until next launch"));
+            connect(dismiss, &QToolButton::clicked, nag, &QWidget::hide);
+            auto* nagRow = new QWidget(this);
+            auto* nagLayout = new QHBoxLayout(nagRow);
+            nagLayout->setContentsMargins(0, 0, 0, 0);
+            nagLayout->addWidget(nag);
+            nagLayout->addWidget(dismiss);
+            ui->newsToolBar->hide();  // reuse the second toolbar row for the nag
+            ui->mainToolBar->insertWidget(ui->actionMoreNews, nagRow) ;
+        }
+
+        // ADR-0020: capability probe - test tool-call support once per launch when configured
+        QTimer::singleShot(1500, this, [this]() {
+            const QString url = APPLICATION->settings()->get("AiApiBaseUrl").toString().trimmed();
+            const QString model = APPLICATION->settings()->get("AiModel").toString().trimmed();
+            if (url.isEmpty() || model.isEmpty()) {
+                return;
+            }
+            QJsonObject body;
+            body.insert("model", model);
+            body.insert("messages", QJsonArray{QJsonObject{{"role", "user"}, {"content", "ping"}}});
+            body.insert("tools", QJsonArray{QJsonObject{{"type", "function"},
+                                                         {"function", QJsonObject{{"name", "probe"},
+                                                                                 {"description", "capability probe"},
+                                                                                 {"parameters", QJsonObject{{"type", "object"}}}}}}});
+            body.insert("tool_choice", "required");
+            QNetworkRequest req(QUrl(url + "/chat/completions"));
+            req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+            const QString key = APPLICATION->settings()->get("AiApiKey").toString();
+            if (!key.isEmpty()) {
+                req.setRawHeader("Authorization", "Bearer " + key.toUtf8());
+            }
+            auto* reply = APPLICATION->network()->post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
+            connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+                const bool ok = reply->error() == QNetworkReply::NoError &&
+                                reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() < 400;
+                if (!ok) {
+                    qWarning() << "AI capability probe failed:" << reply->errorString();
+                }
+                reply->deleteLater();
+            });
+        });
     }
 #ifndef QT_NO_ACCESSIBILITY
     setAccessibleName(BuildConfig.LAUNCHER_DISPLAYNAME);

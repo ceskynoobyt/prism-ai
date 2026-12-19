@@ -9,6 +9,7 @@
 #include "InstanceList.h"
 #include "ai/AiTools.h"
 #include "ai/McpServer.h"
+#include "ai/SadSteve.h"
 #include "minecraft/MinecraftInstance.h"
 #include "settings/SettingsObject.h"
 
@@ -153,6 +154,20 @@ void AiChatPanel::loadHistory()
                 m_history.append(v.toObject());
             }
         }
+    }
+    auto* list = APPLICATION->instances();
+    if (!list || list->count() == 0) {
+        // ADR-0017: big sad face empty state
+        m_emptyState = new SadSteveWidget(this);
+        layout()->replaceWidget(m_log, m_emptyState);
+        m_log->hide();
+        return;
+    }
+    if (m_emptyState) {
+        layout()->replaceWidget(m_emptyState, m_log);
+        m_emptyState->deleteLater();
+        m_emptyState = nullptr;
+        m_log->show();
     }
     m_log->clear();
     appendMessage("system", tr("Conversation for %1.").arg(m_context.isEmpty() ? tr("launcher (no instance)") : m_context));
