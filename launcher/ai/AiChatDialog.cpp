@@ -10,6 +10,7 @@
 #include "ai/AiChatDialog.h"
 
 #include "ai/AiTools.h"
+#include "ai/AuditLogViewer.h"
 #include "ai/McpServer.h"
 #include "Application.h"
 #include "InstanceList.h"
@@ -458,7 +459,14 @@ void AiChatDialog::onSettingsClicked()
 
     auto* note = new QLabel(tr("MCP endpoint: POST http://127.0.0.1:<port>/mcp (localhost only)."), &dialog);
     note->setWordWrap(true);
-    layout->addWidget(note);
+    auto* auditBtn = new QPushButton(tr("View AI audit log"), &dialog);
+    connect(auditBtn, &QPushButton::clicked, this, [this]() {
+        Ai::AuditLogViewer viewer(this);
+        viewer.exec();
+    });
+    layout->addWidget(auditBtn);
+
+layout->addWidget(note);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     layout->addWidget(buttons);

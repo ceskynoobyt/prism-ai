@@ -16,6 +16,8 @@ set(CORE_SOURCES
     ai/AiChatPanel.cpp
     ai/SadSteve.h
     ai/SadSteve.cpp
+    ai/AuditLogViewer.h
+    ai/AuditLogViewer.cpp
     # LOGIC - Base classes and infrastructure
     BaseVersionList.h
     BaseVersionList.cpp
