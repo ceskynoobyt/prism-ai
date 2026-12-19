@@ -5,6 +5,13 @@ project(application)
 ######## Sources and headers ########
 
 set(CORE_SOURCES
+    # AI assistant & MCP integration (fork additions)
+    ai/AiTools.h
+    ai/AiTools.cpp
+    ai/McpServer.h
+    ai/McpServer.cpp
+    ai/AiChatDialog.h
+    ai/AiChatDialog.cpp
     # LOGIC - Base classes and infrastructure
     BaseVersionList.h
     BaseVersionList.cpp

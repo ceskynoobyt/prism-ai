@@ -40,6 +40,7 @@
 
 #include "Application.h"
 #include "BuildConfig.h"
+#include "ai/AiChatDialog.h"
 #include "FileSystem.h"
 
 #include "MainWindow.h"
@@ -153,6 +154,21 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
 
     setWindowIcon(APPLICATION->logo());
     setWindowTitle(APPLICATION->applicationDisplayName());
+
+    // ---- AI assistant integration (fork additions) ----
+    {
+        auto* aiAction = new QAction(tr("&AI Assistant"), this);
+        aiAction->setToolTip(tr("Open the AI assistant chatbox and MCP server controls"));
+        connect(aiAction, &QAction::triggered, this, [this]() {
+            if (!m_aiChatDialog) {
+                m_aiChatDialog = new Ai::AiChatDialog(this);
+            }
+            m_aiChatDialog->show();
+            m_aiChatDialog->raise();
+            m_aiChatDialog->activateWindow();
+        });
+        ui->mainToolBar->addAction(aiAction);
+    }
 #ifndef QT_NO_ACCESSIBILITY
     setAccessibleName(BuildConfig.LAUNCHER_DISPLAYNAME);
 #endif

@@ -41,6 +41,7 @@
  */
 
 #include "Application.h"
+#include "ai/McpServer.h"
 #include "BuildConfig.h"
 
 #include "DataMigrationTask.h"
@@ -702,6 +703,23 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("SkinsDir", "skins");
         m_settings->registerSetting("JavaDir", "java");
         m_settings->registerSetting("TemplateDir", "instance-template");
+
+        // AI assistant & MCP server (fork additions)
+        m_settings->registerSetting("AiMcpEnabled", false);
+        m_settings->registerSetting("AiMcpPort", 8765);
+        m_settings->registerSetting("AiMcpToken", QString());
+        m_settings->registerSetting("AiApiBaseUrl", "https://api.openai.com/v1");
+        m_settings->registerSetting("AiModel", "gpt-4o-mini");
+        m_settings->registerSetting("AiApiKey", QString());
+
+        // start the embedded MCP server when enabled (fork addition)
+        if (m_settings->get("AiMcpEnabled").toBool()) {
+            int mcpPort = m_settings->get("AiMcpPort").toInt();
+            if (mcpPort < 1024 || mcpPort > 65535) {
+                mcpPort = 8765;
+            }
+            Ai::McpServer::instance()->start(static_cast<quint16>(mcpPort), m_settings->get("AiMcpToken").toString());
+        }
 
 #ifdef Q_OS_MACOS
         // Folder security-scoped bookmarks

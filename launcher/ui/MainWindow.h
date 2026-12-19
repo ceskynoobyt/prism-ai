@@ -54,6 +54,9 @@ class QTextEdit;
 class QToolButton;
 class InstanceProxyModel;
 class MinecraftInstance;
+namespace Ai {
+class AiChatDialog;
+}  // namespace Ai
 class MinecraftLauncher;
 class BaseProfilerFactory;
 class InstanceView;
@@ -266,4 +269,5 @@ class MainWindow : public QMainWindow {
 
     // managed by the application object
     Task* m_versionLoadTask = nullptr;
+    Ai::AiChatDialog* m_aiChatDialog = nullptr;
 };
