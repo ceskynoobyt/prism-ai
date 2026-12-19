@@ -864,6 +864,8 @@ SET(LAUNCHER_SOURCES
     ui/themes/CustomTheme.cpp
     ui/themes/CustomTheme.h
     ui/themes/DarkTheme.cpp
+    ui/themes/PrismAITheme.h
+    ui/themes/PrismAITheme.cpp
     ui/themes/DarkTheme.h
     ui/themes/ITheme.cpp
     ui/themes/ITheme.h
