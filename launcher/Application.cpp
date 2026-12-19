@@ -711,6 +711,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("AiApiBaseUrl", "https://api.openai.com/v1");
         m_settings->registerSetting("AiModel", "gpt-4o-mini");
         m_settings->registerSetting("AiApiKey", QString());
+        m_settings->registerSetting("AiTrustAll", false);  // master allowlist override (ADR-0007)
 
         // start the embedded MCP server when enabled (fork addition)
         if (m_settings->get("AiMcpEnabled").toBool()) {
@@ -2058,13 +2059,7 @@ bool Application::handleDataMigration(const QString& currentData, const QString&
 
 void Application::triggerUpdateCheck()
 {
-    if (m_updater) {
-        qDebug() << "Checking for updates.";
-        m_updater->setBetaAllowed(false);  // There are no other channels than stable
-        m_updater->checkForUpdates();
-    } else {
-        qDebug() << "Updater not available.";
-    }
+    // fork: updater disabled — Prism AI is frozen at this version (ADR-0027)
 }
 
 QUrl Application::normalizeImportUrl(const QString& url)

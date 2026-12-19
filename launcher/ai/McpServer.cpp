@@ -370,7 +370,7 @@ void McpServer::handleRpc(QTcpSocket* socket, const QJsonObject& request)
             return;
         }
         const QJsonObject toolArgs = params.value("arguments").toObject();
-        const QJsonObject result = AiTools::execute(toolName, toolArgs);
+        const QJsonObject result = AiTools::execute(toolName, toolArgs, QStringLiteral("mcp"));
         const bool isError = !result.value("ok").toBool(false);
         const QString text = QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact));
         respondResult(QJsonObject{{"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", text}}}},{"isError", isError}});

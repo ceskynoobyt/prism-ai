@@ -43,10 +43,14 @@ class AiTools {
      * Execute a tool by name. This is a blocking call that uses a nested event
      * loop for network operations; it must run on the GUI thread.
      *
+     * `source` identifies the caller ("chat" or "mcp") and is recorded in the audit log.
      * Returns a JSON object: { "ok": true, ...result fields } on success,
      * { "ok": false, "error": "..." } on failure.
      */
-    static QJsonObject execute(const QString& name, const QJsonObject& args);
+    static QJsonObject execute(const QString& name, const QJsonObject& args, const QString& source = QStringLiteral("chat"));
+
+    /// Remove trash entries older than 7 days (staged deletes, ADR-0030).
+    static void purgeTrash();
 };
 
 }  // namespace Ai

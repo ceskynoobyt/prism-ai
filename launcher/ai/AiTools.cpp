@@ -24,6 +24,8 @@
 #include "modplatform/modrinth/ModrinthAPI.h"
 #include "settings/SettingsObject.h"
 #include "tasks/Task.h"
+#include "ai/InstallMatch.h"
+#include "InstanceImportTask.h"
 
 #include <QDir>
 #include <QEventLoop>
@@ -35,7 +37,11 @@
 #include <QSet>
 #include <QStringList>
 #include <QTimer>
+#include <QUrl>
 #include <QVector>
+#include <QDateTime>
+#include <QSettings>
+#include <QTextStream>
 
 namespace Ai {
 
@@ -222,6 +228,65 @@ QSet<ModLoaderType> instanceLoaders(MinecraftInstance* inst)
         return {};
     }
     return inst->getPackProfile()->getModLoaders();
+}
+
+/** Loader families + exact installed loader versions for the matching engine (ADR-0018). */
+MatchContext buildMatchContext(MinecraftInstance* inst)
+{
+    MatchContext ctx;
+    ctx.mcVersion = instanceMcVersion(inst);
+    ctx.loaderFamilies = loadersToStringList(instanceLoaders(inst));
+    auto* profile = inst->getPackProfile();
+    if (profile) {
+        for (const auto& loader : ModLoaderType::all()) {
+            const auto componentId = loader.componentId();
+            if (!componentId.has_value()) {
+                continue;
+            }
+            const QString installed = profile->getComponentVersion(*componentId);
+            if (!installed.isEmpty()) {
+                ctx.loaderVersions.insert(detail::loaderDisplayName(loader), installed);
+            }
+        }
+    }
+    return ctx;
+}
+
+/** Per-instance AI allowlist (ADR-0007): global trust-all overrides; default is allowed. */
+bool aiAllowed(MinecraftInstance* inst, QString* why)
+{
+    if (APPLICATION->settings()->get("AiTrustAll").toBool()) {
+        return true;
+    }
+    const QSettings ini(QDir(inst->instanceRoot()).filePath("instance.cfg"), QSettings::IniFormat);
+    if (!ini.value(QStringLiteral("General/AiAllowed"), true).toBool() && why) {
+        *why = QString("instance '%1' is not allowlisted for AI operations - enable it in the instance's AI Assistant "
+                       "settings")
+                   .arg(inst->name());
+        return false;
+    }
+    return true;
+}
+
+QString aiTrashDir()
+{
+    return APPLICATION->dataRoot() + "/.trash";
+}
+
+/** Best-effort append-only audit trail (ADR-0008). Never blocks the action it logs. */
+void auditToolCall(const QString& source, const QString& tool, const QJsonObject& args, const QJsonObject& result)
+{
+    QDir().mkpath(APPLICATION->dataRoot() + "/logs");
+    QFile file(APPLICATION->dataRoot() + "/logs/ai_audit.log");
+    if (!file.open(QIODevice::Append | QIODevice::Text)) {
+        return;
+    }
+    QTextStream out(&file);
+    out << QDateTime::currentDateTime().toString(Qt::ISODate) << '\t' << source << '\t' << tool << '\t'
+        << QString::fromUtf8(QJsonDocument(args).toJson(QJsonDocument::Compact)) << '\t'
+        << (result.value("ok").toBool(false) ? QStringLiteral("ok")
+                                             : QStringLiteral("error: ") + result.value("error").toString())
+        << '\n';
 }
 
 const ResourceAPI* pickApi(const QString& providerStr, QString* errOut)
@@ -567,7 +632,36 @@ QJsonObject toolGetModVersions(const QJsonObject& args)
     return res;
 }
 
-QJsonObject toolInstallMod(const QJsonObject& args)
+QJsonObject pillToJson(int rank, const ScoredVersion& sv)
+{
+    QJsonObject pill;
+    pill.insert("rank", rank);
+    pill.insert("version_id", sv.version.fileId.toString());
+    pill.insert("display", sv.version.getVersionDisplayString());
+    switch (sv.outline) {
+        case Outline::Gold:
+            pill.insert("outline", "gold");
+            break;
+        case Outline::Red:
+            pill.insert("outline", "red");
+            break;
+        default:
+            pill.insert("outline", "none");
+            break;
+    }
+    if (!sv.caveat.isEmpty()) {
+        pill.insert("caveat", sv.caveat);
+    }
+    pill.insert("release_type", versionTypeToString(sv.version.versionType));
+    QJsonArray mcVersions;
+    for (const auto& mcVersion : sv.version.mcVersion) {
+        mcVersions.append(mcVersion);
+    }
+    pill.insert("minecraft_versions", mcVersions);
+    return pill;
+}
+
+QJsonObject toolProposeInstall(const QJsonObject& args)
 {
     const QString instanceName = args.value("instance").toString().trimmed();
     if (instanceName.isEmpty()) {
@@ -597,63 +691,97 @@ QJsonObject toolInstallMod(const QJsonObject& args)
         return makeError(resolveErr);
     }
 
-    const QString mcVersion = instanceMcVersion(inst);
-    const QSet<ModLoaderType> loaders = instanceLoaders(inst);
-
+    // no server-side filtering: client scoring ranks candidates and assigns outlines (ADR-0018)
     QString fail;
-    const auto versions = fetchVersions(api, pack, loaders, &fail);
+    const auto versions = fetchVersions(api, pack, {}, &fail);
     if (!fail.isEmpty()) {
         return makeError(fail);
     }
 
-    // pick the best version for this instance (or the explicitly requested one)
-    const QString wantedVersion = args.value("version").toString().trimmed();
+    const auto ctx = buildMatchContext(inst);
+    const auto scored = scoreVersions(versions, ctx);
+    if (scored.isEmpty()) {
+        return makeError(QString("no candidate versions of '%1' fit this instance").arg(pack->name));
+    }
+
+    QJsonArray pills;
+    int rank = 1;
+    for (const auto& sv : scored.mid(0, 6)) {  // top 6, best -> worst
+        pills.append(pillToJson(rank++, sv));
+    }
+
+    QJsonObject loaderVersions;
+    for (auto it = ctx.loaderVersions.constBegin(); it != ctx.loaderVersions.constEnd(); ++it) {
+        loaderVersions.insert(it.key(), it.value());
+    }
+
+    QJsonObject res = makeOk();
+    res.insert("mod", pack->name);
+    res.insert("provider", providerToString(pack->provider));
+    res.insert("instance", inst->name());
+    res.insert("minecraft_version", ctx.mcVersion);
+    res.insert("loader_families", QJsonArray::fromStringList(ctx.loaderFamilies));
+    res.insert("installed_loader_versions", loaderVersions);
+    res.insert("pills", pills);
+    res.insert("recommended_version_id", scored.first().version.fileId.toString());
+    res.insert("hint", QStringLiteral(
+        "Show the pills to the user: gold outline = verified exact loader match, red = may not match your loader "
+        "version. Install the chosen pill with install_version."));
+    return res;
+}
+
+QJsonObject toolInstallVersion(const QJsonObject& args)
+{
+    const QString instanceName = args.value("instance").toString().trimmed();
+    if (instanceName.isEmpty()) {
+        return makeError("instance is required");
+    }
+    MinecraftInstance* inst = findInstance(instanceName);
+    if (!inst) {
+        return makeError(instanceNotFoundMessage(instanceName));
+    }
+    QString allowErr;
+    if (!aiAllowed(inst, &allowErr)) {
+        return makeError(allowErr);
+    }
+
+    const QString projectId = args.value("project_id").toString().trimmed();
+    const QString versionId = args.value("version_id").toString().trimmed();
+    if (projectId.isEmpty() || versionId.isEmpty()) {
+        return makeError("project_id and version_id are required - run propose_install first");
+    }
+
+    QString pickErr;
+    const ResourceAPI* api =
+        pickApi(args.contains("provider") ? args.value("provider").toString() : QStringLiteral("modrinth"), &pickErr);
+    if (!api) {
+        return makeError(pickErr);
+    }
+    QString resolveErr;
+    auto pack = resolvePack(api, projectId, QString(), &resolveErr);
+    if (!pack) {
+        return makeError(resolveErr);
+    }
+
+    QString fail;
+    const auto versions = fetchVersions(api, pack, {}, &fail);
+    if (!fail.isEmpty()) {
+        return makeError(fail);
+    }
     std::optional<ModPlatform::IndexedVersion> chosen;
-    int bestScore = -1;
     for (const auto& version : versions) {
-        if (!wantedVersion.isEmpty()) {
-            const bool matches = version.versionNumber.compare(wantedVersion, Qt::CaseInsensitive) == 0 ||
-                                 version.version.compare(wantedVersion, Qt::CaseInsensitive) == 0;
-            if (!matches) {
-                continue;
-            }
-        } else {
-            // must work with the instance's Minecraft version
-            if (!mcVersion.isEmpty() && !version.mcVersion.isEmpty() &&
-                !version.mcVersion.contains(mcVersion, Qt::CaseInsensitive)) {
-                continue;
-            }
-            // and with one of its mod loaders (when both sides are known)
-            if (!loaders.isEmpty() && !version.loaders.isEmpty()) {
-                bool loaderMatch = false;
-                for (const auto& versionLoader : version.loaders) {
-                    if (loaders.contains(versionLoader)) {
-                        loaderMatch = true;
-                        break;
-                    }
-                }
-                if (!loaderMatch) {
-                    continue;
-                }
-            }
-        }
-        int score = version.isPreferred ? 1 : 0;
-        if (versionTypeToString(version.versionType) == "Release") {
-            score += 2;
-        }
-        if (score > bestScore) {
-            bestScore = score;
+        if (version.fileId.toString() == versionId) {
             chosen = version;
+            break;
         }
     }
     if (!chosen) {
-        return makeError(QString("no compatible version of '%1' found for Minecraft %2")
-                             .arg(pack->name, mcVersion.isEmpty() ? QStringLiteral("(unknown)") : mcVersion));
+        return makeError(QString("version '%1' was not found for this mod - run propose_install again for fresh options")
+                             .arg(versionId));
     }
 
     ModPlatform::IndexedVersion versionToInstall = *chosen;
     versionToInstall.isCurrentlySelected = true;
-
     const bool indexed = !APPLICATION->settings()->get("ModMetadataDisabled").toBool();
     auto downloadTask = makeShared<ResourceDownloadTask>(pack, versionToInstall, inst->loaderModList(), indexed, "ai-install");
     if (!waitTask(downloadTask.get(), 300000, &fail)) {
@@ -669,6 +797,63 @@ QJsonObject toolInstallMod(const QJsonObject& args)
     return res;
 }
 
+QJsonObject toolInstallModpack(const QJsonObject& args)
+{
+    const QString path = args.value("path").toString().trimmed();
+    const QString query = args.value("query").toString().trimmed();
+    const QString providerStr =
+        args.contains("provider") ? args.value("provider").toString().toLower() : QStringLiteral("modrinth");
+
+    QUrl sourceUrl;
+    QMap<QString, QString> extraInfo;
+    QString label;
+
+    if (!path.isEmpty()) {
+        const QFileInfo info(path);
+        if (!info.exists() || !info.isFile()) {
+            return makeError(QString("file not found: %1").arg(path));
+        }
+        sourceUrl = QUrl::fromLocalFile(info.absoluteFilePath());
+        label = info.fileName();
+    } else if (!query.isEmpty()) {
+        if (providerStr != "modrinth") {
+            // shortcut: CurseForge catalog packs need a manual zip download for now; revisit when CF import matures
+            return makeError(QStringLiteral(
+                "CurseForge catalog packs cannot be auto-installed yet - download the pack's zip from its "
+                "CurseForge page and pass the file path instead"));
+        }
+        ResourceAPI::SearchArgs searchArgs;
+        searchArgs.type = ModPlatform::ResourceType::Modpack;
+        searchArgs.search = query;
+        auto [job, packs] = ModrinthAPI::get().searchProjectsTask(searchArgs);
+        QString fail;
+        if (!job || !packs || !waitTask(job.get(), 30000, &fail)) {
+            return makeError(fail.isEmpty() ? QStringLiteral("modpack search failed") : fail);
+        }
+        if (packs->isEmpty()) {
+            return makeError(QString("no modpacks found for '%1'").arg(query));
+        }
+        const auto& pack = packs->first();
+        extraInfo.insert("pack_id", pack.addonId.toString());
+        sourceUrl = QUrl("https://modrinth.com/modpack/" + pack.slug);
+        label = pack.name;
+    } else {
+        return makeError("provide either a local file path or a search query");
+    }
+
+    // reuses Prism's own import machinery: detects Modrinth/Flame pack type and creates the instance
+    InstanceImportTask importTask(sourceUrl, true, nullptr, extraInfo);
+    QString fail;
+    if (!waitTask(&importTask, 600000, &fail)) {
+        return makeError(fail.isEmpty() ? QStringLiteral("modpack import failed") : fail);
+    }
+
+    QJsonObject res = makeOk();
+    res.insert("source", label);
+    res.insert("note", "A new instance was created from the pack - check list_instances for its name");
+    return res;
+}
+
 QJsonObject toolDeleteMod(const QJsonObject& args)
 {
     const QString instanceName = args.value("instance").toString().trimmed();
@@ -679,6 +864,10 @@ QJsonObject toolDeleteMod(const QJsonObject& args)
     MinecraftInstance* inst = findInstance(instanceName);
     if (!inst) {
         return makeError(instanceNotFoundMessage(instanceName));
+    }
+    QString allowErr;
+    if (!aiAllowed(inst, &allowErr)) {
+        return makeError(allowErr);
     }
     const auto matches = resolveModFileNames(inst, file);
     if (matches.isEmpty()) {
@@ -695,14 +884,26 @@ QJsonObject toolDeleteMod(const QJsonObject& args)
         QStringList list = matches;
         return makeError(QString("'%1' is ambiguous, candidates: %2").arg(file, list.join(", ")));
     }
+
+    // staged delete (ADR-0030): move to trash instead of hard-deleting; undoable for 7 days
     QDir mods(inst->modsRoot());
     const QString path = mods.absoluteFilePath(matches.first());
-    if (!QFile::remove(path)) {
+    const QString trash = aiTrashDir() + "/" + QString::number(QDateTime::currentMSecsSinceEpoch());
+    QDir().mkpath(trash);
+    const QString trashPath = trash + "/" + matches.first();
+    bool moved = QFile::rename(path, trashPath);
+    if (!moved && QFile::copy(path, trashPath)) {
+        moved = QFile::remove(path);
+    }
+    if (!moved) {
         return makeError(QString("could not delete '%1' (file may be locked or permission denied)").arg(matches.first()));
     }
+
     QJsonObject res = makeOk();
     res.insert("deleted", matches.first());
     res.insert("instance", inst->name());
+    res.insert("trash_path", trashPath);
+    res.insert("undoable_until", QDateTime::currentDateTime().addDays(7).toString(Qt::ISODate));
     return res;
 }
 
@@ -716,6 +917,10 @@ QJsonObject toolToggleMod(const QJsonObject& args, bool enable)
     MinecraftInstance* inst = findInstance(instanceName);
     if (!inst) {
         return makeError(instanceNotFoundMessage(instanceName));
+    }
+    QString allowErr;
+    if (!aiAllowed(inst, &allowErr)) {
+        return makeError(allowErr);
     }
     const auto matches = resolveModFileNames(inst, file);
     if (matches.isEmpty()) {
@@ -771,6 +976,10 @@ QJsonObject toolImportMod(const QJsonObject& args)
     MinecraftInstance* inst = findInstance(instanceName);
     if (!inst) {
         return makeError(instanceNotFoundMessage(instanceName));
+    }
+    QString allowErr;
+    if (!aiAllowed(inst, &allowErr)) {
+        return makeError(allowErr);
     }
     const QFileInfo source(sourcePath);
     if (!source.exists() || !source.isFile()) {
@@ -888,18 +1097,33 @@ QList<ToolDef> AiTools::allTools()
              {"limit", intProp("Maximum versions to return (default 15)")}},
             {"project_id"}));
 
-    add("install_mod",
-        "Download and install a mod into an instance's mods folder from Modrinth or CurseForge. "
-        "Provide either project_id (exact) or query (search text; the top result is installed). "
-        "Without 'version' the best release compatible with the instance's Minecraft version and mod loader "
-        "is chosen automatically.",
+    add("propose_install",
+        "Find installable versions of a mod for one instance and return them as ranked candidate 'pills'. "
+        "Outline 'gold' = verified against the instance's exact mod loader version; 'red' = compatible but "
+        "unverified (may break). Show the pills to the user and let them choose.",
         objSchema(
-            {{"instance", strProp("Instance name to install into")},
+            {{"instance", strProp("Instance name")},
              {"project_id", strProp("Exact project id (preferred when known)")},
              {"query", strProp("Search text used if project_id is missing")},
-             {"provider", strProp("modrinth (default) or curseforge")},
-             {"version", strProp("Optional specific version number to install")}},
+             {"provider", strProp("modrinth (default) or curseforge")}},
             {"instance"}));
+
+    add("install_version",
+        "Install a specific mod version (version_id from propose_install) into the instance's mods folder.",
+        objSchema(
+            {{"instance", strProp("Instance name")},
+             {"project_id", strProp("Project id of the mod")},
+             {"version_id", strProp("Version file id returned by propose_install")},
+             {"provider", strProp("modrinth (default) or curseforge")}},
+            {"instance", "project_id", "version_id"}));
+
+    add("install_modpack",
+        "Create a new instance from a modpack: either a local pack file path (.zip/.mr Prism understands) or a "
+        "Modrinth catalog search query. CurseForge packs need the zip downloaded manually first.",
+        objSchema(
+            {{"path", strProp("Absolute path to a local modpack file")},
+             {"query", strProp("Modrinth modpack search text (used when no path is given)")}},
+            {}));
 
     add("delete_mod",
         "Delete a mod file from an instance's mods folder. Confirm with the user before doing this.",
@@ -948,7 +1172,7 @@ QList<QJsonObject> AiTools::openAiToolSchemas()
     return schemas;
 }
 
-QJsonObject AiTools::execute(const QString& name, const QJsonObject& args)
+static QJsonObject runTool(const QString& name, const QJsonObject& args)
 {
     static bool busy = false;
     if (busy) {
@@ -975,8 +1199,14 @@ QJsonObject AiTools::execute(const QString& name, const QJsonObject& args)
     if (name == "get_mod_versions") {
         return toolGetModVersions(args);
     }
-    if (name == "install_mod") {
-        return toolInstallMod(args);
+    if (name == "propose_install") {
+        return toolProposeInstall(args);
+    }
+    if (name == "install_version") {
+        return toolInstallVersion(args);
+    }
+    if (name == "install_modpack") {
+        return toolInstallModpack(args);
     }
     if (name == "delete_mod") {
         return toolDeleteMod(args);
@@ -992,10 +1222,37 @@ QJsonObject AiTools::execute(const QString& name, const QJsonObject& args)
     }
 
     QStringList names;
-    for (const auto& tool : allTools()) {
+    for (const auto& tool : AiTools::allTools()) {
         names << tool.name;
     }
     return makeError(QString("unknown tool '%1'. Available tools: %2").arg(name, names.join(", ")));
+}
+
+QJsonObject AiTools::execute(const QString& name, const QJsonObject& args, const QString& source)
+{
+    static bool purged = false;
+    if (!purged) {
+        purged = true;
+        purgeTrash();  // staged-delete hygiene (ADR-0030), once per launch
+    }
+    auto result = runTool(name, args);
+    auditToolCall(source, name, args, result);
+    return result;
+}
+
+void AiTools::purgeTrash()
+{
+    QDir trash(aiTrashDir());
+    if (!trash.exists()) {
+        return;
+    }
+    const QDateTime cutoff = QDateTime::currentDateTime().addDays(-7);
+    for (const auto& entry : trash.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        const QFileInfo info(trash.filePath(entry));
+        if (info.lastModified() < cutoff) {
+            info.dir().removeRecursively();
+        }
+    }
 }
 
 }  // namespace Ai

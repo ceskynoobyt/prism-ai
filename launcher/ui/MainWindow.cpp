@@ -327,6 +327,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         connect(newsLabel, &QAbstractButton::clicked, this, &MainWindow::newsButtonClicked);
         connect(m_newsChecker.get(), &NewsChecker::newsLoaded, this, &MainWindow::updateNewsLabel);
         updateNewsLabel();
+        ui->newsToolBar->hide();  // fork: news feed silenced (ADR-0027)
     }
 
     // Create the instance list widget
@@ -431,7 +432,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
 
     // load the news
     {
-        m_newsChecker->reloadNews();
+        // fork: never fetch the upstream RSS feed (ADR-0027)
         updateNewsLabel();
     }
 
