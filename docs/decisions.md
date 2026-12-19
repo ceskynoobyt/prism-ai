@@ -78,7 +78,27 @@ All decisions made during the grill session (2026-12-19). Source repo: upstream 
 | 56 | Delete safety: staged delete (7-day trash folder) + undo button on destructive result cards | ADR-0030 |
 | 57 | Onboarding first-run: short welcome → instance creation CTA → point at GitHub issues for help/bugs | ADR-0031 |
 
-## Open questions carried to next round
+## Round 3 decisions (final grill answers, 2026-12-19)
 
-- ~~Q3~~ → resolved (ADR-0018)
-- License question: user wants attribution-required free license — **legally constrained by upstream GPL-3**; explained, decision PENDING (see chat). Until decided, repo ships GPL-3.0-only per upstream.
+| # | Decision | ADR |
+|---|---|---|
+| 58 | License: ship **GPL-3.0-only** (Option A) — forkers must credit + share changes by license law; no extra rules | [ADR-0032](adr/0032-license.md) |
+| 59 | Round cap: hard stop at 50 with a **user prompt to continue**; assistant flags suspected tool-call spam instead of silent loops | [ADR-0024](adr/0024-round-limits.md) amended |
+| 60 | Install pills: minimal info (name + version + rank); tap = acknowledge + install immediately, no extra screens | ADR-0018 confirmed |
+| 61 | No exact loader match → **red outline** on the three best-fitting candidates + small "might break" caveat text; no gold pill at all | ADR-0018 amended |
+| 62 | `install_modpack` local import: always create a NEW instance from the zip in v1 (no existing-instance targeting) | [ADR-0019](adr/0019-modpack-tool.md) amended |
+| 63 | Persistent AI-connect nag: dismissible banner EVERY launch until endpoint configured (annoying by design, user's explicit wish) | [ADR-0031](adr/0031-onboarding.md) amended |
+| 64 | Repo description: "AI-infused Minecraft launcher" | ADR-0001 amended |
+| 65 | Version stamp: **1.0.0-alpha.1** (first closed test tag); alpha.1 ships with EVERYTHING incl. full Apple-HIG restyle | ADR-0001/0003 confirmed |
+| 66 | PR policy detail: stranger PRs → user forwards code to assistant → assistant reviews + verdict → user manually merges | ADR-0001 amended |
+
+## Build order for alpha.1 (frozen spec)
+
+1. **P0 fork hygiene**: disable updater check + news feed, strip crash reporter, zero telemetry (ADR-0027)
+2. **P0 app identity**: "Prism AI" display name everywhere, new vector icon set, GPL notice (ADR-0001/0021)
+3. **P0 tool layer v2**: `propose_install` + `install_version` with pill scoring (gold/red logic), `install_modpack`, staged deletes w/ undo, allowlist enforcement + audit log writes (ADR-0018/0019/0030/0007/0008)
+4. **P1 chat surface**: docked right side panel (main window), streaming, per-instance history, slash commands, effort slider, preference toggles, capability/vision probes, confirm cards, crash card w/ Ask-AI button, sad Steve empty state (ADR-0004/0020/0022/0023/0025/0017)
+5. **P1 MCP v2**: generated token flow, tools updated for new tool layer, in-app audit log viewer w/ search (ADR-0007/0008)
+6. **P2 full restyle**: Apple-HIG QSS pass over main window + instance windows + ALL dialogs incl. mod download dialog; lime accent; translucency best-effort (ADR-0003/0002)
+7. **P2 ship**: GitHub repo `ceskynoobyt/prism-ai` (public, GPL), CI for Linux + Windows builds, AppImage + Flatpak manifests, tag 1.0.0-alpha.1, README w/ MCP setup guide (ADR-0011/0012)
+8. **Gate**: headless MCP tests + tool-layer unit tests + user manual smoke test before tagging (ADR-0028)

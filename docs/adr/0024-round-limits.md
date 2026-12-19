@@ -6,4 +6,4 @@ Status: accepted (2026-12-19)
 User wants multi-step goals without an artificial ceiling; truly infinite loops burn tokens/money on cloud endpoints.
 
 ## Decision
-No fixed low cap. Hard safety limit of 50 rounds per message with a visible warning at 20 ("this is getting long — continue?"). The assistant may finish chains of many tool calls for goals like "install X, Y and Z".
+No fixed low cap during normal operation. At **50 rounds**: hard stop + prompt the user "keep going?" (continue / stop). The assistant proactively flags suspected tool-call spam rather than silently looping. User chose interactive prompting over a silent cap.
