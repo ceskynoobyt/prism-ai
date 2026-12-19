@@ -1,116 +1,74 @@
-<p align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="/program_info/org.prismlauncher.PrismLauncher.logo-darkmode.svg">
-  <source media="(prefers-color-scheme: light)" srcset="/program_info/org.prismlauncher.PrismLauncher.logo.svg">
-  <img alt="Prism Launcher" src="/program_info/org.prismlauncher.PrismLauncher.logo.svg" width="40%">
-</picture>
-</p>
+# Prism AI
 
-<p align="center">
-  Prism Launcher is a custom launcher for Minecraft that allows you to easily manage multiple installations of Minecraft at once.<br />
-  <br />This is a <b>fork</b> of the MultiMC Launcher and is <b>not</b> endorsed by it.
-</p>
+**AI-infused Minecraft launcher.** A fork of [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher) with an embedded **MCP server** and an in-launcher **AI assistant** that manages your mods, instances and modpacks.
 
-## Installation
+Based on Prism Launcher © 2022-2026 Prism Launcher Contributors · Fork © 2026 CeskynoobYT · GPL-3.0-only
 
-- All downloads and instructions for Prism Launcher can be found on our [Website](https://prismlauncher.org/download).
-- Last build status can be found in the [GitHub Actions](https://github.com/PrismLauncher/PrismLauncher/actions) tab (this also includes the pull requests status).
+![license](https://img.shields.io/badge/license-GPL--3.0-blue) ![platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows-lightgrey) ![version](https://img.shields.io/badge/version-1.0.0--alpha.1-green)
 
-<p align="center">
-<a href="https://repology.org/project/prismlauncher/versions">
-    <img src="https://repology.org/badge/vertical-allrepos/prismlauncher.svg?columns=3" alt="Packaging status">
-</a>
-</p>
+## What it does
 
-### Development Builds
+Everything Prism Launcher does — Microsoft account sign-in (online mode works), **every mod loader** (Fabric, Forge, NeoForge, Quilt, …), instance management, the built-in CurseForge/Modrinth catalog UIs — **plus**:
 
-Please understand that these builds are not intended for most users. There may be bugs, and other instabilities. You have been warned.
+🤖 **Embedded MCP server** — expose the launcher to any AI client over Model Context Protocol
+(`POST http://127.0.0.1:8765/mcp`, localhost-only, generated token). Tools:
 
-There are development builds available through:
+| tool | what it does |
+|---|---|
+| `list_instances` / `get_instance_info` | inspect instances (MC version, loaders, folders) |
+| `list_mods` | mods folder contents incl. enabled/disabled state |
+| `search_mods` | search the Modrinth/CurseForge catalog |
+| `propose_install` | ranked version candidates — **gold outline** = verified exact loader match, **red** = might break |
+| `install_version` | install a chosen candidate into an instance |
+| `install_modpack` | create an instance from a local pack file or Modrinth search |
+| `delete_mod` / `enable_mod` / `disable_mod` | mod management (deletes are staged to a 7-day trash — undoable) |
+| `import_mod` | copy a local mod file into an instance |
 
-- [GitHub Actions](https://github.com/PrismLauncher/PrismLauncher/actions) (includes builds from pull requests opened by contributors)
-- [nightly.link](https://prismlauncher.org/nightly) (this will always point only to the latest version of develop)
+💬 **In-launcher AI assistant** — docked side panel (toolbar → AI Assistant, or `Ctrl+I`):
+- token-by-token streaming replies from any OpenAI-compatible endpoint (OpenAI, Ollama, LM Studio, OpenRouter)
+- per-instance conversation history, slash commands (`/clear`, `/models`, `/instance`, `/effort`, `/help`)
+- rich result cards with undo; confirm prompts before destructive actions
+- crash card: when an instance fails to launch → "Ask AI about this crash"
+- effort slider + preference toggles ("prefer Modrinth", "always confirm installs")
+- capability probe: warns you if the chosen model can't do tool calls
 
-These have debug information in the binaries, so their file sizes are relatively larger.
+🔐 **Security**: MCP binds to 127.0.0.1 only · generated bearer token shown once in settings · per-instance AI allowlist (default on, with a trust-all master switch) · every AI/MCP action appended to `logs/ai_audit.log` (searchable viewer in settings).
 
-Prebuilt Development builds are provided for **Linux**, **Windows** and **macOS**.
+## Download
 
-On Linux, we also offer our own [Flatpak nightly repository](https://github.com/PrismLauncher/flatpak). Most software centers are able to install it by opening [this link](https://flatpak.prismlauncher.org/prismlauncher-nightly.flatpakref).
+Grab the latest **1.0.0-alpha.1** from [Releases](https://github.com/ceskynoobyt/prism-ai/releases): AppImage (Linux) and installer (Windows). macOS is not supported by this fork.
 
-## Community & Support
+## Build from source
 
-Feel free to create a GitHub issue if you find a bug or want to suggest a new feature. We have multiple community spaces where other community members can help you:
+Same deps as upstream Prism (Qt6 ≥ 6.8, ECM, cmark, qrencode, libarchive, tomlplusplus, zlib):
 
-- **Our Discord server:**
+```sh
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build
+```
 
-[![Prism Launcher Discord server](https://discordapp.com/api/guilds/1031648380885147709/widget.png?style=banner3)](https://prismlauncher.org/discord)
+CI (GitHub Actions) builds Linux and Windows artifacts automatically on tags.
 
-- **Our Matrix space:**
+## Connect an AI client
 
-[![Prism Launcher Space](https://img.shields.io/matrix/prismlauncher:matrix.org?style=for-the-badge&label=Matrix%20Space&logo=matrix&color=purple)](https://prismlauncher.org/matrix)
+Claude Desktop via the [mcp-remote](https://github.com/geoffreyhunterclaw1/mcp-remote) bridge:
 
-- **Our Subreddit:**
+```json
+{
+  "mcpServers": {
+    "prism-ai": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://127.0.0.1:8765/mcp"]
+    }
+  }
+}
+```
 
-[![r/PrismLauncher](https://img.shields.io/reddit/subreddit-subscribers/prismlauncher?style=for-the-badge&logo=reddit)](https://prismlauncher.org/reddit)
+Clients with native streamable-HTTP support can point straight at the endpoint. If you set a token, pass `Authorization: Bearer <token>`.
 
-## Translations
+## Roadmap / notes
 
-The translation effort for Prism Launcher is hosted on [Weblate](https://hosted.weblate.org/projects/prismlauncher/launcher/) and information about translating Prism Launcher is available at <https://github.com/PrismLauncher/Translations>.
+- v2 (deferred): AI-run local server from a modpack instance
+- Issues welcome; PRs are reviewed manually before merging — see issues for policy.
 
-## Building
-
-If you want to build Prism Launcher yourself, check the [build instructions](https://prismlauncher.org/wiki/development/build-instructions).
-
-## Sponsors & Partners
-
-We thank all the wonderful backers over at Open Collective! Support Prism Launcher by [becoming a backer](https://opencollective.com/prismlauncher).
-
-[![OpenCollective Backers](https://opencollective.com/prismlauncher/backers.svg?width=890&limit=1000)](https://opencollective.com/prismlauncher#backers)
-
-Thanks to JetBrains for providing us a few licenses for all their products, as part of their [Open Source program](https://www.jetbrains.com/opensource/).
-
-<a href="https://jb.gg/OpenSource">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://www.jetbrains.com/company/brand/img/logo_jb_dos_4.svg">
-  <source media="(prefers-color-scheme: light)" srcset="https://resources.jetbrains.com/storage/products/company/brand/logos/jetbrains.svg">
-  <img alt="JetBrains logo" src="https://resources.jetbrains.com/storage/products/company/brand/logos/jetbrains.svg" width="40%">
-</picture>
-</a>
-
-Thanks to Weblate for hosting our translation efforts.
-
-<a href="https://hosted.weblate.org/engage/prismlauncher/">
-<img src="https://hosted.weblate.org/widgets/prismlauncher/-/open-graph.png" alt="Translation status" width="300" />
-</a>
-
-Thanks to Netlify for providing us their excellent web services, as part of their [Open Source program](https://www.netlify.com/open-source/).
-
-<a href="https://www.netlify.com"> <img src="https://www.netlify.com/v3/img/components/netlify-color-accent.svg" alt="Deploys by Netlify" /> </a>
-
-Thanks to the awesome people over at [MacStadium](https://www.macstadium.com/), for providing M1-Macs for development purposes!
-
-<a href="https://www.macstadium.com"><img src="https://uploads-ssl.webflow.com/5ac3c046c82724970fc60918/5c019d917bba312af7553b49_MacStadium-developerlogo.png" alt="Powered by MacStadium" width="300"></a>
-
-## Forking/Redistributing/Custom builds policy
-
-You are free to fork, redistribute and provide custom builds as long as you follow the terms of the [license](LICENSE) (this is a legal responsibility), and if you made code changes rather than just packaging a custom build, please do the following as a basic courtesy:
-
-- Make it clear that your fork is not Prism Launcher and is not endorsed by or affiliated with the Prism Launcher project (<https://prismlauncher.org>).
-- Go through [CMakeLists.txt](CMakeLists.txt) and change Prism Launcher's API keys to your own or set them to empty strings (`""`) to disable them (this way the program will still compile but the functionality requiring those keys will be disabled).
-
-If you have any questions or want any clarification on the above conditions please make an issue and ask us.
-
-If you are just building Prism Launcher for your distribution, please make sure to set the `Launcher_BUILD_PLATFORM` to a slug representing your distribution. Examples are `archlinux`, `fedora` and `nixpkgs`.
-
-Note that if you build this software without removing the provided API keys in [CMakeLists.txt](CMakeLists.txt) you are accepting the following terms and conditions:
-
-- [Microsoft Identity Platform Terms of Use](https://docs.microsoft.com/en-us/legal/microsoft-identity-platform/terms-of-use)
-- [CurseForge 3rd Party API Terms and Conditions](https://support.curseforge.com/en/support/solutions/articles/9000207405-curse-forge-3rd-party-api-terms-and-conditions)
-
-If you do not agree with these terms and conditions, then remove the associated API keys from the [CMakeLists.txt](CMakeLists.txt) file by setting them to an empty string (`""`).
-
-## License [![https://github.com/PrismLauncher/PrismLauncher/blob/develop/LICENSE](https://img.shields.io/github/license/PrismLauncher/PrismLauncher?label=License&logo=gnu&color=C4282D)](LICENSE)
-
-All launcher code is available under the GPL-3.0-only license.
-
-The logo and related assets are under the CC BY-SA 4.0 license.
+*Built with a strict no-AI-image-generation rule: every icon and illustration in this fork is hand-drawn vector art.*
