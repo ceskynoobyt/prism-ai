@@ -40,6 +40,45 @@ All decisions made during the grill session (2026-12-19). Source repo: upstream 
 
 ## Open questions carried to next round
 
-- **Q3**: exact Forge/NeoForge loader-version matching rule for `install_mod` (see chat). Decision pending → will become ADR.
-- Accent color hex pick.
-- Whether the side panel also docks inside instance windows (currently: main window only).
+- ~~Q3~~ → resolved: user-choice flow with ranked pill cards (ADR-0018)
+- Accent = lime green (ADR-0002 amended)
+- Side panel: main window only, right dock
+
+## Round 2 decisions (grill session part 2, 2026-12-19)
+
+| # | Decision | ADR |
+|---|---|---|
+| 29 | Install flow: AI picks best match but presents ranked version "pills" — gold outline on exact-loader-match; user taps to install. Never auto-installs ambiguous cases | [ADR-0018](adr/0018-install-flow.md) |
+| 30 | New `install_modpack` tool: catalog search (Modrinth/CurseForge packs) + local .zip/.mr file import; new instance creation supported | [ADR-0019](adr/0019-modpack-tool.md) |
+| 31 | Accent color locked: **lime green** | ADR-0002 amended |
+| 32 | Assistant docks RIGHT, main window only (not in instance windows) | ADR-0004 amended |
+| 33 | Shortcuts confirmed: Ctrl+I toggle, Enter send, Esc close, Ctrl+Shift+K clear | [ADR-0017](adr/0017-accessibility.md) amended |
+| 34 | Empty state: sad **Steve** render (line-art, matches SF-Symbols icon style) | ADR-0017 amended |
+| 35 | Apple-HIG restyle covers EVERYTHING: main window, instance windows, all dialogs incl. mod download dialog — full pass now | [ADR-0003](adr/0003-apple-hig-restyle.md) amended |
+| 36 | New Prism AI app icon drawn as vector (no image-gen models on this machine) | ADR-0021 |
+| 37 | Capability check: test endpoint at settings-save; incapable model → warning card + block tool use | [ADR-0020](adr/0020-model-capability.md) |
+| 38 | "Effort" slider replaces temperature (thorough/cautious ↔ fast/casual prompt hint) | ADR-0020 |
+| 39 | Slash commands: /clear, /models, /instance, /effort, + expandable list | ADR-0022 |
+| 40 | Image support: paste screenshots; vision-capability detection with "no vision" warning for local models | [ADR-0020](adr/0020-model-capability.md) |
+| 41 | Crash flow: error card shows crash lines + blue "Ask AI about this crash" button beside close | ADR-0023 |
+| 42 | Tool-call rounds: effectively unlimited with runaway guard (hard cap 50, warn at 20) | [ADR-0024](adr/0024-round-limits.md) |
+| 43 | Preferences as settings toggles (e.g. "prefer Modrinth"), injected into system prompt | ADR-0025 |
+| 44 | Instance allowlist: per-instance toggle in Instance Settings → AI Assistant section, DEFAULT ON + global trust-all master switch | [ADR-0007](adr/0007-mcp-security.md) amended |
+| 45 | Token shown once at generation, copy + regenerate buttons, never displayed again after leaving settings | ADR-0007 confirmed |
+| 46 | Audit log: in-app viewer WITH search; MCP client identity NOT logged (noise) | [ADR-0008](adr/0008-audit-log.md) amended |
+| 47 | API keys: plaintext in Prism INI cfg (same as upstream practice) | ADR-0026 |
+| 48 | Repo: `ceskynoobyt/prism-ai`, public, version `1.0.0-alpha.1` | ADR-0001 amended |
+| 49 | Releases: GitHub Releases now; Flathub submission later | [ADR-0012](adr/0012-packaging.md) amended |
+| 50 | CI automation for AppImage + Windows builds via GitHub Actions | ADR-0012 confirmed |
+| 51 | Disable upstream news feed + update checker (frozen fork); no crash reporter; zero telemetry | [ADR-0027](adr/0027-fork-hygiene.md) |
+| 52 | Testing bar: headless MCP tests + manual GUI smoke test + Qt tool-layer test suite | [ADR-0028](adr/0028-testing-bar.md) |
+| 53 | Solo tester (the user); issues-only contribution policy v1; PRs explained to user before accepting any | ADR-0001 amended |
+| 54 | README English only | ADR-0016 confirmed |
+| 55 | V2 roadmap note: AI-driven local server from modpack instance ("make a running server") — explicitly deferred | [ADR-0029](adr/0029-v2-roadmap.md) |
+| 56 | Delete safety: staged delete (7-day trash folder) + undo button on destructive result cards | ADR-0030 |
+| 57 | Onboarding first-run: short welcome → instance creation CTA → point at GitHub issues for help/bugs | ADR-0031 |
+
+## Open questions carried to next round
+
+- ~~Q3~~ → resolved (ADR-0018)
+- License question: user wants attribution-required free license — **legally constrained by upstream GPL-3**; explained, decision PENDING (see chat). Until decided, repo ships GPL-3.0-only per upstream.
