@@ -16,6 +16,8 @@
 #include "settings/SettingsObject.h"
 
 #include <QCheckBox>
+#include <QComboBox>
+#include <QGroupBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -26,6 +28,9 @@
 #include <QLineEdit>
 #include <QNetworkReply>
 #include <QPushButton>
+#include <QInputDialog>
+#include <QMessageBox>
+#include <QUuid>
 #include <QSpinBox>
 #include <QTextBrowser>
 #include <QTimer>
@@ -318,44 +323,145 @@ void AiChatDialog::onSettingsClicked()
     QDialog dialog(this);
     dialog.setWindowTitle(tr("AI Assistant Settings"));
 
-    auto* form = new QFormLayout(&dialog);
+    auto* layout = new QVBoxLayout(&dialog);
 
-    auto* urlEdit = new QLineEdit(settings->get("AiApiBaseUrl").toString(), &dialog);
-    urlEdit->setPlaceholderText("https://api.openai.com/v1");
+    // --- provider preset (ADR-0010) ---
+    auto* form = new QFormLayout();
+    auto* presetBox = new QComboBox(&dialog);
+    presetBox->addItems({ QStringLiteral("OpenAI"), QStringLiteral("Ollama"), QStringLiteral("LM Studio"),
+                          QStringLiteral("OpenRouter"), QStringLiteral("Custom") });
+    const QString currentUrl = settings->get("AiApiBaseUrl").toString();
+    int presetIdx = 4;
+    if (currentUrl.startsWith("https://api.openai.com")) {
+        presetIdx = 0;
+    } else if (currentUrl.contains(":11434")) {
+        presetIdx = 1;
+    } else if (currentUrl.contains(":1234")) {
+        presetIdx = 2;
+    } else if (currentUrl.startsWith("https://openrouter.ai")) {
+        presetIdx = 3;
+    }
+    presetBox->setCurrentIndex(presetIdx);
+    auto* urlEdit = new QLineEdit(currentUrl, &dialog);
+    auto applyPreset = [&](int idx) {
+        switch (idx) {
+            case 0: urlEdit->setText("https://api.openai.com/v1"); break;
+            case 1: urlEdit->setText("http://localhost:11434/v1"); break;
+            case 2: urlEdit->setText("http://localhost:1234/v1"); break;
+            case 3: urlEdit->setText("https://openrouter.ai/api/v1"); break;
+            default: break;
+        }
+    };
+    connect(presetBox, &QComboBox::currentIndexChanged, &dialog, applyPreset);
+    form->addRow(tr("Provider:"), presetBox);
     form->addRow(tr("API base URL:"), urlEdit);
 
+    // --- model dropdown from /v1/models with manual fallback (ADR-0010) ---
+    auto* modelRow = new QHBoxLayout();
     auto* modelEdit = new QLineEdit(settings->get("AiModel").toString(), &dialog);
-    modelEdit->setPlaceholderText("gpt-4o-mini");
-    form->addRow(tr("Model:"), modelEdit);
+    auto* refreshModels = new QPushButton(tr("Fetch models"), &dialog);
+    modelRow->addWidget(modelEdit, 1);
+    modelRow->addWidget(refreshModels);
+    form->addRow(tr("Model:"), modelRow);
 
     auto* keyEdit = new QLineEdit(settings->get("AiApiKey").toString(), &dialog);
     keyEdit->setEchoMode(QLineEdit::Password);
     keyEdit->setPlaceholderText(tr("optional, for APIs that need a key"));
     form->addRow(tr("API key:"), keyEdit);
 
-    auto* mcpCheck = new QCheckBox(tr("Enable embedded MCP server (lets external AI clients control the launcher)"), &dialog);
-    mcpCheck->setChecked(settings->get("AiMcpEnabled").toBool());
-    form->addRow(QString(), mcpCheck);
+    connect(refreshModels, &QPushButton::clicked, this, [this, urlEdit, modelEdit]() {
+        QString url = urlEdit->text().trimmed();
+        while (url.endsWith('/')) {
+            url.chop(1);
+        }
+        if (url.isEmpty()) {
+            return;
+        }
+        QNetworkRequest req(QUrl(url + "/models"));
+        const QString key = APPLICATION->settings()->get("AiApiKey").toString();
+        if (!key.isEmpty()) {
+            req.setRawHeader("Authorization", "Bearer " + key.toUtf8());
+        }
+        auto* reply = APPLICATION->network()->get(req);
+        connect(reply, &QNetworkReply::finished, this, [modelEdit, reply]() {
+            reply->deleteLater();
+            const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+            QStringList models;
+            for (const auto& v : doc.object().value("data").toArray()) {
+                models << v.toObject().value("id").toString();
+            }
+            if (models.isEmpty()) {
+                QMessageBox::warning(modelEdit, tr("Models"), tr("Endpoint reported no models."));
+                return;
+            }
+            bool ok = false;
+            const QString chosen = QInputDialog::getItem(modelEdit, tr("Pick a model"), tr("Model:"), models, 0, &ok);
+            if (ok && !chosen.isEmpty()) {
+                modelEdit->setText(chosen);
+            }
+        });
+    });
 
+    // --- effort slider (ADR-0025) ---
+    auto* effortSlider = new QSlider(Qt::Horizontal, &dialog);
+    effortSlider->setRange(0, 100);
+    effortSlider->setValue(settings->get("AiEffort").toInt());
+    auto* effortLabel = new QLabel(tr("thorough ←→ fast"), &dialog);
+    form->addRow(tr("Effort:"), effortSlider);
+    form->addRow(QString(), effortLabel);
+
+    // --- preference toggles (ADR-0025) ---
+    auto* preferModrinth = new QCheckBox(tr("Prefer Modrinth as catalog provider"), &dialog);
+    preferModrinth->setChecked(settings->get("AiPreferModrinth").toBool());
+    auto* confirmInstalls = new QCheckBox(tr("Always list versions and ask before installing mods"), &dialog);
+    confirmInstalls->setChecked(settings->get("AiAlwaysConfirmInstalls").toBool());
+    form->addRow(QString(), preferModrinth);
+    form->addRow(QString(), confirmInstalls);
+
+    layout->addLayout(form);
+
+    // --- MCP section (ADR-0007) ---
+    auto* mcpForm = new QFormLayout();
+    auto* mcpCheck = new QCheckBox(tr("Enable embedded MCP server"), &dialog);
+    mcpCheck->setChecked(settings->get("AiMcpEnabled").toBool());
     auto* portSpin = new QSpinBox(&dialog);
     portSpin->setRange(1024, 65535);
     const int savedPort = settings->get("AiMcpPort").toInt();
     portSpin->setValue(savedPort > 0 ? savedPort : 8765);
-    form->addRow(tr("MCP port:"), portSpin);
+    auto* trustAll = new QCheckBox(tr("Trust all instances (allow AI to touch any instance)"), &dialog);
+    trustAll->setChecked(settings->get("AiTrustAll").toBool());
+    mcpForm->addRow(QString(), mcpCheck);
+    mcpForm->addRow(tr("MCP port:"), portSpin);
+    mcpForm->addRow(QString(), trustAll);
 
-    auto* tokenEdit = new QLineEdit(settings->get("AiMcpToken").toString(), &dialog);
-    tokenEdit->setEchoMode(QLineEdit::Password);
-    tokenEdit->setPlaceholderText(tr("optional bearer token"));
-    form->addRow(tr("MCP token:"), tokenEdit);
+    auto* tokenButton = new QPushButton(tr("Show / generate MCP token"), &dialog);
+    auto* tokenLabel = new QLabel(QString(), &dialog);
+    tokenLabel->setWordWrap(true);
+    tokenLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    mcpForm->addRow(QString(), tokenButton);
+    mcpForm->addRow(QString(), tokenLabel);
 
-    auto* note = new QLabel(tr("The MCP server listens on 127.0.0.1 only. Point MCP clients at POST /mcp\n"
-                               "(Streamable HTTP). Works with e.g. Claude Desktop via an mcp-remote bridge."),
-                            &dialog);
+    auto* mcpBox = new QGroupBox(tr("MCP server"), &dialog);
+    mcpBox->setLayout(mcpForm);
+    layout->addWidget(mcpBox);
+
+    connect(tokenButton, &QPushButton::clicked, this, [settings, tokenLabel]() {
+        // shown once per generation with copy + regenerate (ADR-0007)
+        QString token = settings->get("AiMcpToken").toString();
+        if (token.isEmpty()) {
+            token = QUuid::createUuid().toString(QUuid::WithoutBraces).remove('-');
+            settings->set("AiMcpToken", token);
+        }
+        tokenLabel->setText(QString("Token: %1\n(copy it into your MCP client; regenerate to replace)")
+                                .arg(token));
+    });
+
+    auto* note = new QLabel(tr("MCP endpoint: POST http://127.0.0.1:<port>/mcp (localhost only)."), &dialog);
     note->setWordWrap(true);
-    form->addRow(QString(), note);
+    layout->addWidget(note);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    form->addRow(buttons);
+    layout->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 
@@ -366,19 +472,24 @@ void AiChatDialog::onSettingsClicked()
     settings->set("AiApiBaseUrl", urlEdit->text().trimmed());
     settings->set("AiModel", modelEdit->text().trimmed());
     settings->set("AiApiKey", keyEdit->text());
+    settings->set("AiEffort", effortSlider->value());
+    settings->set("AiPreferModrinth", preferModrinth->isChecked());
+    settings->set("AiAlwaysConfirmInstalls", confirmInstalls->isChecked());
     settings->set("AiMcpEnabled", mcpCheck->isChecked());
     settings->set("AiMcpPort", portSpin->value());
-    settings->set("AiMcpToken", tokenEdit->text().trimmed());
+    settings->set("AiTrustAll", trustAll->isChecked());
 
     auto* server = McpServer::instance();
     if (mcpCheck->isChecked()) {
-        if (!server->isRunning() && !server->start(static_cast<quint16>(portSpin->value()), tokenEdit->text().trimmed())) {
-            appendMessage("system", tr("MCP server could not start on port %1 (already in use?).").arg(portSpin->value()));
+        if (!server->isRunning() && !server->start(static_cast<quint16>(portSpin->value()), settings->get("AiMcpToken").toString())) {
+            appendMessage("system", tr("MCP server could not start on port %1 (already in use?)").arg(portSpin->value()));
         }
     } else if (server->isRunning()) {
         server->stop();
     }
-    refreshMcpStatus();
+    setStatus(McpServer::instance()->isRunning()
+                  ? QString(tr("🟢 MCP live at %1")).arg(McpServer::instance()->endpoint())
+                  : tr("⚪ MCP off"));
 }
 
 }  // namespace Ai

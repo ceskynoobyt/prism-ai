@@ -40,7 +40,9 @@
 
 #include "Application.h"
 #include "BuildConfig.h"
+#include "InstanceList.h"
 #include "ai/AiChatDialog.h"
+#include "ai/AiChatPanel.h"
 #include "FileSystem.h"
 
 #include "MainWindow.h"
@@ -48,6 +50,7 @@
 #include "ui_MainWindow.h"
 
 #include <QDir>
+#include <QDockWidget>
 #include <QFileInfo>
 #include <QUrl>
 #include <QUrlQuery>
@@ -73,6 +76,8 @@
 #include <QTextEdit>
 #include <QToolBar>
 #include <QToolButton>
+#include <QPushButton>
+#include <QPlainTextEdit>
 #include <QWidget>
 #include <QWidgetAction>
 #include <memory>
@@ -158,16 +163,34 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     // ---- AI assistant integration (fork additions) ----
     {
         auto* aiAction = new QAction(tr("&AI Assistant"), this);
-        aiAction->setToolTip(tr("Open the AI assistant chatbox and MCP server controls"));
+        aiAction->setToolTip(tr("Toggle the AI assistant panel (Ctrl+I)"));
+        aiAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+I")));
         connect(aiAction, &QAction::triggered, this, [this]() {
-            if (!m_aiChatDialog) {
-                m_aiChatDialog = new Ai::AiChatDialog(this);
+            if (!m_aiChatPanel) {
+                return;
             }
-            m_aiChatDialog->show();
-            m_aiChatDialog->raise();
-            m_aiChatDialog->activateWindow();
+            m_aiChatPanel->setVisible(!m_aiChatPanel->isVisible());
+            if (m_aiChatPanel->isVisible()) {
+                m_aiChatPanel->raise();
+            }
         });
         ui->mainToolBar->addAction(aiAction);
+
+        // docked assistant panel (ADR-0004): right side, resizable
+        m_aiChatPanel = new Ai::AiChatPanel(this);
+        addDockWidget(Qt::RightDockWidgetArea, m_aiChatPanel);
+        connect(view->selectionModel(), &QItemSelectionModel::currentChanged, this,
+                [this](const QModelIndex& idx) {
+                    if (idx.isValid()) {
+                        const QString id = idx.data(InstanceList::InstanceIDRole).toString();
+                        auto* inst = APPLICATION->instances()->getInstanceById(id);
+                        if (inst) {
+                            m_aiChatPanel->setContextInstance(inst->name());
+                        }
+                    } else {
+                        m_aiChatPanel->setContextInstance(QString());
+                    }
+                });
     }
 #ifndef QT_NO_ACCESSIBILITY
     setAccessibleName(BuildConfig.LAUNCHER_DISPLAYNAME);
@@ -463,6 +486,43 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
 // macOS always has a native menu bar, so these fixes are not applicable
 // Other systems may or may not have a native menu bar (most do not - it seems like only Ubuntu Unity does)
 #ifndef Q_OS_MACOS
+void MainWindow::showCrashCard(const QString& text)
+{
+    // ADR-0023: crash tail + blue "Ask AI about this crash" next to Close.
+    if (!m_crashDialog) {
+        m_crashDialog = new QDialog(this);
+        m_crashDialog->setWindowTitle(tr("Instance crashed"));
+        auto* layout = new QVBoxLayout(m_crashDialog);
+        auto* label = new QLabel(tr("Something went wrong. Relevant crash lines:"), m_crashDialog);
+        auto* log = new QPlainTextEdit(m_crashDialog);
+        log->setReadOnly(true);
+        log->setMaximumHeight(220);
+        auto* buttons = new QHBoxLayout();
+        auto* close = new QPushButton(tr("Close"), m_crashDialog);
+        auto* askAi = new QPushButton(tr("Ask AI about this crash"), m_crashDialog);
+        // blue accent on the primary action (HIG pass will unify styling)
+        askAi->setStyleSheet("background-color:#1565c0; color:white; padding:6px 14px; border-radius:4px;");
+        connect(close, &QPushButton::clicked, m_crashDialog, &QDialog::reject);
+        connect(askAi, &QPushButton::clicked, this, [this, log]() {
+            if (m_aiChatPanel) {
+                m_aiChatPanel->setVisible(true);
+                m_aiChatPanel->raise();
+                m_aiChatPanel->askAboutCrash(log->toPlainText());
+            }
+            m_crashDialog->accept();
+        });
+        buttons->addStretch();
+        buttons->addWidget(close);
+        buttons->addWidget(askAi);
+        layout->addWidget(label);
+        layout->addWidget(log);
+        layout->addLayout(buttons);
+    }
+    qobject_cast<QPlainTextEdit*>(m_crashDialog->findChild<QPlainTextEdit*>())
+        ->setPlainText(text.right(4000));
+    m_crashDialog->show();
+}
+
 void MainWindow::keyReleaseEvent(QKeyEvent* event)
 {
     if (event->key() == Qt::Key_Alt && !APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool())

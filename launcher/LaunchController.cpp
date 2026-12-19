@@ -36,6 +36,7 @@
 
 #include "LaunchController.h"
 #include "Application.h"
+#include "ui/MainWindow.h"
 #include "launch/steps/PrintServers.h"
 #include "minecraft/auth/AccountData.h"
 #include "minecraft/auth/AccountList.h"
@@ -475,6 +476,31 @@ void LaunchController::onFailed(QString reason)
     if (m_instance->settings()->get("ShowConsoleOnError").toBool()) {
         APPLICATION->showInstanceWindow(m_instance, "console");
     }
+
+    // fork: crash card with "Ask AI about this crash" (ADR-0023)
+    QStringList crashLines;
+    for (const auto& dir : m_instance->getLogFileSearchPaths()) {
+        QDir logDir(dir);
+        if (!logDir.exists()) {
+            continue;
+        }
+        const auto logs = logDir.entryInfoList(QDir::Files, QDir::Time);
+        for (const auto& info : logs.mid(0, 2)) {
+            QFile f(info.filePath());
+            if (f.open(QIODevice::ReadOnly | QIODevice::Text) && f.size() > 0) {
+                crashLines << "--- " + info.fileName() + " ---";
+                crashLines << QString::fromUtf8(f.read(4000));
+                break;
+            }
+        }
+    }
+    if (crashLines.isEmpty()) {
+        crashLines << reason;
+    }
+
+    auto* main = APPLICATION->showMainWindow();
+    main->showCrashCard(crashLines.join("\n"));
+
     emitFailed(std::move(reason));
 }
 

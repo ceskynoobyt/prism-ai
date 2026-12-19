@@ -56,6 +56,7 @@ class InstanceProxyModel;
 class MinecraftInstance;
 namespace Ai {
 class AiChatDialog;
+class AiChatPanel;
 }  // namespace Ai
 class MinecraftLauncher;
 class BaseProfilerFactory;
@@ -96,6 +97,10 @@ class MainWindow : public QMainWindow {
     void on_actionAbout_triggered();
 
     void on_actionAddInstance_triggered();
+
+public:
+    /// Crash card (ADR-0023): shows crash tail + "Ask AI about this crash".
+    void showCrashCard(const QString& text);
 
     void on_actionREDDIT_triggered();
 
@@ -270,4 +275,7 @@ class MainWindow : public QMainWindow {
     // managed by the application object
     Task* m_versionLoadTask = nullptr;
     Ai::AiChatDialog* m_aiChatDialog = nullptr;
+    Ai::AiChatPanel* m_aiChatPanel = nullptr;
+
+    QDialog* m_crashDialog = nullptr;
 };

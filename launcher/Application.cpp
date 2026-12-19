@@ -712,6 +712,9 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("AiModel", "gpt-4o-mini");
         m_settings->registerSetting("AiApiKey", QString());
         m_settings->registerSetting("AiTrustAll", false);  // master allowlist override (ADR-0007)
+        m_settings->registerSetting("AiEffort", 50);
+        m_settings->registerSetting("AiPreferModrinth", true);
+        m_settings->registerSetting("AiAlwaysConfirmInstalls", false);
 
         // start the embedded MCP server when enabled (fork addition)
         if (m_settings->get("AiMcpEnabled").toBool()) {

@@ -12,6 +12,8 @@ set(CORE_SOURCES
     ai/McpServer.cpp
     ai/AiChatDialog.h
     ai/AiChatDialog.cpp
+    ai/AiChatPanel.h
+    ai/AiChatPanel.cpp
     # LOGIC - Base classes and infrastructure
     BaseVersionList.h
     BaseVersionList.cpp
