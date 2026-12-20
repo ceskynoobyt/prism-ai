@@ -64,7 +64,13 @@ QString PrismAITheme::appStyleSheet()
         " selection-color: rgb(12,14,16); }"
         "QListWidget::item:selected, QTreeView::item:selected { background: rgba(158,208,76,0.18); color: rgb(232,234,237); }"
         "QMenuBar { padding: 2px; }"
-        "QStatusBar { border: none; padding: 3px 8px; color: rgb(150,154,160); }")
+        "QStatusBar { border: none; padding: 3px 8px; color: rgb(150,154,160); }"
+        /* HIG pass: big calm type + dialog breathing room (ADR-0003) */
+        "QDialog QLabel { font-size: 13px; }"
+        "QDialog QPushButton { min-height: 26px; }"
+        "QLabel#pageTitle, QPlainTextEdit { font-size: 14px; }"
+        "QListWidget { padding: 4px; }"
+        "QToolTip { border: 1px solid rgba(158,208,76,0.35); padding: 4px 8px; border-radius: 6px; }")
         .arg(lime, limeDeep);
 }
 
