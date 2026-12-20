@@ -1257,6 +1257,11 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
 bool Application::createSetupWizard()
 {
+    // test hook: skip the wizard entirely (used for headless verification)
+    if (!qEnvironmentVariableIsEmpty("PRISM_SKIP_WIZARD")) {
+        return false;
+    }
+
     bool javaRequired = [this]() {
         if (BuildConfig.JAVA_DOWNLOADER_ENABLED && settings()->get("AutomaticJavaDownload").toBool()) {
             return false;

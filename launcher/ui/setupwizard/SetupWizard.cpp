@@ -22,6 +22,18 @@ SetupWizard::SetupWizard(QWidget* parent) : QWizard(parent)
     retranslate();
 
     connect(this, &QWizard::currentIdChanged, this, &SetupWizard::pageChanged);
+
+    // fork: Apple-HIG-flavored quick setup (ADR-0003) - calm type, roomy controls, lime primary actions
+    setStyleSheet(QStringLiteral(
+        "QWizard { background: rgb(32,34,37); }"
+        "QWizard QLabel { font-size: 13px; color: rgb(232,234,237); }"
+        "QWizard QLabel#title { font-size: 17px; font-weight: 600; }"
+        "QPushButton { padding: 7px 16px; border-radius: 8px; min-height: 24px; }"
+        "QPushButton:default { background: rgb(104,159,56); color: white; font-weight: 600; }"
+        "QPushButton:default:hover { background: rgb(120,180,70); }"
+        "QLineEdit, QComboBox, QSpinBox { padding: 6px 9px; border-radius: 8px; }"
+        "QListWidget { border-radius: 8px; padding: 4px; }"
+        "QToolButton { padding: 5px 9px; border-radius: 8px; }"));
 }
 
 void SetupWizard::retranslate()

@@ -236,14 +236,10 @@ if(Launcher_WARNING_AS_ERROR)
 endif()
 
 # Java downloader
+# fork override (2026-12-20): upstream defaults this OFF on Linux for distro-compat caution,
+# but Prism AI's quick setup must offer downloadable Java versions. Bundled Mojang binaries
+# rely on glibc - fine for mainstream distros; documented in README.
 set(Launcher_ENABLE_JAVA_DOWNLOADER_DEFAULT ON)
-
-# Although we recommend enabling this, we cannot guarantee binary compatibility on
-# differing Linux/BSD/etc distributions. Downstream packagers should be explicitly opt-ing into this
-# feature if they know it will work with their distribution.
-if(UNIX AND NOT APPLE)
-    set(Launcher_ENABLE_JAVA_DOWNLOADER_DEFAULT OFF)
-endif()
 
 # Java downloader
 option(Launcher_ENABLE_JAVA_DOWNLOADER "Build the java downloader feature" ${Launcher_ENABLE_JAVA_DOWNLOADER_DEFAULT})

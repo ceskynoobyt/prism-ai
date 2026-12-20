@@ -182,20 +182,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         ui->mainToolBar->addAction(aiAction);
 
         // docked assistant panel (ADR-0004): right side, resizable
+        // NOTE: the selection-model context connect lives further down, after `view` is created
         m_aiChatPanel = new Ai::AiChatPanel(this);
         addDockWidget(Qt::RightDockWidgetArea, m_aiChatPanel);
-        connect(view->selectionModel(), &QItemSelectionModel::currentChanged, this,
-                [this](const QModelIndex& idx) {
-                    if (idx.isValid()) {
-                        const QString id = idx.data(InstanceList::InstanceIDRole).toString();
-                        auto* inst = APPLICATION->instances()->getInstanceById(id);
-                        if (inst) {
-                            m_aiChatPanel->setContextInstance(inst->name());
-                        }
-                    } else {
-                        m_aiChatPanel->setContextInstance(QString());
-                    }
-                });
 
         // ADR-0031: persistent, dismissible connect-nag until an endpoint is configured (annoying by design)
         if (APPLICATION->settings()->get("AiApiBaseUrl").toString().trimmed().isEmpty() ||
@@ -466,6 +455,22 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     }
     // start instance when double-clicked
     connect(view, &InstanceView::activated, this, &MainWindow::instanceActivated);
+
+    // fork: assistant panel follows the selected instance (safe now that view + selectionModel exist)
+    if (m_aiChatPanel && view->selectionModel()) {
+        connect(view->selectionModel(), &QItemSelectionModel::currentChanged, this,
+                [this](const QModelIndex& idx) {
+                    if (idx.isValid()) {
+                        const QString id = idx.data(InstanceList::InstanceIDRole).toString();
+                        auto* inst = APPLICATION->instances()->getInstanceById(id);
+                        if (inst) {
+                            m_aiChatPanel->setContextInstance(inst->name());
+                        }
+                    } else {
+                        m_aiChatPanel->setContextInstance(QString());
+                    }
+                });
+    }
 
     // track the selection -- update the instance toolbar
     connect(view->selectionModel(), &QItemSelectionModel::currentChanged, this, &MainWindow::instanceChanged);
