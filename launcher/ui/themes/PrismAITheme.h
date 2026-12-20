@@ -5,7 +5,7 @@
 
 #include "FusionTheme.h"
 
-class PrismAITheme : public FusionTheme
+class PrismAITheme : public ITheme
 {
    public:
     virtual ~PrismAITheme() {}
@@ -13,6 +13,7 @@ class PrismAITheme : public FusionTheme
     QString id() override;
     QString name() override;
     QString tooltip() override;
+    QString qtTheme() override;
     bool hasStyleSheet() override { return true; }
     QString appStyleSheet() override;
     QPalette colorScheme() override;

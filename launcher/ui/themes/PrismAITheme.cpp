@@ -4,6 +4,8 @@
 #include "ui/themes/PrismAITheme.h"
 
 #include <QObject>
+#include <QApplication>
+#include <QStyleFactory>
 
 namespace {
 // lime accent family (ADR-0002)
@@ -24,6 +26,18 @@ QString PrismAITheme::name()
 QString PrismAITheme::tooltip()
 {
     return QObject::tr("Prism AI default theme — calm machine-panel chrome with a lime accent");
+}
+
+QString PrismAITheme::qtTheme()
+{
+    // Use the system's native Qt style if available (GTK/Breeze/KDE), fall back to Fusion.
+    // This lets the platform theme plugin (libqgtk3.so etc.) actually render our QSS.
+    const auto keys = QStyleFactory::keys();
+    if (keys.contains("gtk3")) return "gtk3";
+    if (keys.contains("breeze")) return "breeze";
+    if (keys.contains("kvantum")) return "kvantum";
+    if (QApplication::style()) return QApplication::style()->objectName();
+    return "Fusion";
 }
 
 QPalette PrismAITheme::colorScheme()
@@ -49,28 +63,26 @@ QPalette PrismAITheme::colorScheme()
 
 QString PrismAITheme::appStyleSheet()
 {
-    // quiet chrome (ADR-0002): richness lives in content cards, not controls.
+    // Fusion-compatible QSS: no rgba/border-radius (Fusion silently drops those).
+    // Solid lime accents + padding/spacing only. Richness via palette, not CSS tricks.
     const QString lime = QString("rgb(%1,%2,%3)").arg(kLimeR).arg(kLimeG).arg(kLimeB);
     const QString limeDeep = QString("rgb(%1,%2,%3)").arg(kLimeDeepR).arg(kLimeDeepG).arg(kLimeDeepB);
     return QStringLiteral(
         "QToolBar { border: none; padding: 4px 6px; }"
-        "QToolButton { padding: 5px 9px; border-radius: 8px; }"
-        "QToolButton:hover { background: rgba(158,208,76,0.12); }"
-        "QToolButton:pressed { background: rgba(158,208,76,0.22); }"
-        "QPushButton { padding: 6px 14px; border-radius: 8px; }"
+        "QToolButton { padding: 5px 9px; }"
+        "QPushButton { padding: 6px 14px; }"
         "QPushButton:default { background: %1; color: rgb(12,14,16); font-weight: 600; }"
         "QPushButton:default:hover { background: %2; }"
-        "QLineEdit, QComboBox, QSpinBox { padding: 5px 8px; border-radius: 8px; selection-background-color: %1;"
+        "QLineEdit, QComboBox, QSpinBox { padding: 5px 8px; selection-background-color: %1;"
         " selection-color: rgb(12,14,16); }"
-        "QListWidget::item:selected, QTreeView::item:selected { background: rgba(158,208,76,0.18); color: rgb(232,234,237); }"
+        "QListWidget::item:selected, QTreeView::item:selected { background: %2; color: rgb(232,234,237); }"
         "QMenuBar { padding: 2px; }"
         "QStatusBar { border: none; padding: 3px 8px; color: rgb(150,154,160); }"
-        /* HIG pass: big calm type + dialog breathing room (ADR-0003) */
+        /* HIG pass: calm type scale + dialog breathing room (ADR-0003) */
         "QDialog QLabel { font-size: 13px; }"
         "QDialog QPushButton { min-height: 26px; }"
-        "QLabel#pageTitle, QPlainTextEdit { font-size: 14px; }"
-        "QListWidget { padding: 4px; }"
-        "QToolTip { border: 1px solid rgba(158,208,76,0.35); padding: 4px 8px; border-radius: 6px; }")
+        "QPlainTextEdit { font-size: 14px; }"
+        "QListWidget { padding: 4px; }")
         .arg(lime, limeDeep);
 }
 
