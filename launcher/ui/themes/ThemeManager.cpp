@@ -282,11 +282,18 @@ void ThemeManager::setApplicationTheme(const QString& name, bool initial)
 void ThemeManager::applyCurrentlySelectedTheme(bool initial)
 {
     auto* settings = APPLICATION->settings();
+    // One-time migration: alpha installs saved a system theme before Prism AI
+    // became the default identity. Force our theme once, then never again.
+    if (!settings->get("PrismAIThemeMigrationDone").toBool()) {
+        settings->set("ApplicationTheme", QStringLiteral("prism-ai"));
+        settings->set("PrismAIThemeMigrationDone", true);
+    }
     setIconTheme(settings->get("IconTheme").toString());
     themeDebugLog() << "<> Icon theme set.";
     auto applicationTheme = settings->get("ApplicationTheme").toString();
     if (applicationTheme == "") {
-        applicationTheme = m_defaultStyle;
+        // Prism AI fork: our theme is the identity, not whatever the system reports
+        applicationTheme = QStringLiteral("prism-ai");
     }
     setApplicationTheme(applicationTheme, initial);
     themeDebugLog() << "<> Application theme set.";

@@ -44,6 +44,9 @@
 #include "ai/McpServer.h"
 #include "BuildConfig.h"
 
+#include <QPixmap>
+#include <QTimer>
+
 #include "DataMigrationTask.h"
 #include "Json.h"
 #include "java/JavaInstallList.h"
@@ -647,7 +650,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
         // Theming
         m_settings->registerSetting("IconTheme", QString());
-        m_settings->registerSetting("ApplicationTheme", QString());
+        m_settings->registerSetting("ApplicationTheme", QStringLiteral("prism-ai"));
         m_settings->registerSetting("BackgroundCat", QString("kitteh"));
 
         // Remembered state
@@ -1429,6 +1432,17 @@ void Application::performMainStartupAction()
         // normal main window
         showMainWindow(false);
         qDebug() << "<> Main window shown.";
+
+        // test hook: render offscreen, dump a PNG of the main window, quit (PRISM_SHOT)
+        const QString shotPath = qEnvironmentVariable("PRISM_SHOT");
+        if (!shotPath.isEmpty()) {
+            QTimer::singleShot(2500, this, [this, shotPath]() {
+                QPixmap pix = m_mainWindow->grab();
+                const bool ok = pix.save(shotPath);
+                qDebug() << "<> Screenshot" << (ok ? "saved" : "FAILED") << shotPath;
+                qApp->quit();
+            });
+        }
     }
 
     // initialize the updater

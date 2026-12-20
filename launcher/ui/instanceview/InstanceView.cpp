@@ -470,8 +470,9 @@ void InstanceView::paintEvent([[maybe_unused]] QPaintEvent* event)
         auto innerBounds = bounds;
         innerBounds.adjust(10, 10, -10, -10);
 
-        QColor background = QApplication::palette().color(QPalette::WindowText);
-        QColor foreground = QApplication::palette().color(QPalette::Base);
+        // Prism AI fork: dark-cell box with light label (was inverted upstream)
+        QColor background = QApplication::palette().color(QPalette::Base);
+        QColor foreground = QApplication::palette().color(QPalette::WindowText);
         foreground.setAlpha(190);
         painter.setFont(font);
         auto fontMetrics = painter.fontMetrics();
@@ -488,7 +489,7 @@ void InstanceView::paintEvent([[maybe_unused]] QPaintEvent* event)
 
         painter.setBrush(QBrush(background));
         painter.setPen(foreground);
-        painter.drawRoundedRect(wrapRect, 5.0, 5.0);
+        painter.drawRoundedRect(wrapRect, 10.0, 10.0);
 
         painter.setPen(foreground);
         painter.setFont(font);

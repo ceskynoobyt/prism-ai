@@ -180,6 +180,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
             }
         });
         ui->mainToolBar->addAction(aiAction);
+        // HIG: one prominent action — make the flagship AI button lime
+        if (auto* aiBtn = qobject_cast<QToolButton*>(ui->mainToolBar->widgetForAction(aiAction))) {
+            aiBtn->setProperty("prismProminent", true);
+        }
 
         // docked assistant panel (ADR-0004): right side, resizable
         // NOTE: the selection-model context connect lives further down, after `view` is created
@@ -191,7 +195,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
             APPLICATION->settings()->get("AiModel").toString().trimmed().isEmpty()) {
             auto* nag = new QLabel(this);
             nag->setText(tr("  🤖 The assistant isn't connected yet — open AI Assistant → ⚙ AI settings to plug in your endpoint."));
-            nag->setStyleSheet("background:#2b2b2b; color:#e6e6e6; padding:6px 10px; border-radius:6px;");
+            nag->setStyleSheet("background:#1b1d23; color:#eceef2; padding:6px 10px;"
+                               " border:1px solid #262a31; border-radius:8px;");
             auto* dismiss = new QToolButton(this);
             dismiss->setText(tr("✕"));
             dismiss->setAutoRaise(true);

@@ -59,6 +59,7 @@ AiChatPanel::AiChatPanel(QWidget* parent) : QDockWidget(parent)
     m_input = new QLineEdit(container);
     m_input->setPlaceholderText(tr("Ask me about mods, or type / for commands"));
     m_sendButton = new QPushButton(tr("Send"), container);
+    m_sendButton->setProperty("prismProminent", true); // HIG: prominent action for this surface
     inputRow->addWidget(m_input, 1);
     inputRow->addWidget(m_sendButton);
     layout->addLayout(inputRow);
