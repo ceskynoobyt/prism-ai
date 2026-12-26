@@ -651,6 +651,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         // Theming
         m_settings->registerSetting("IconTheme", QString());
         m_settings->registerSetting("ApplicationTheme", QStringLiteral("prism-ai"));
+        m_settings->registerSetting("PrismAIThemeMigrationDone", false);
         m_settings->registerSetting("BackgroundCat", QString("kitteh"));
 
         // Remembered state

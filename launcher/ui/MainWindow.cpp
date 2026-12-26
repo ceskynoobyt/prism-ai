@@ -176,6 +176,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
             if (!m_aiChatPanel) {
                 return;
             }
+            // hidden until an instance is selected: Ctrl+I alone does nothing yet
+            if (m_aiChatPanel->contextInstance().trimmed().isEmpty()) {
+                return;
+            }
             m_aiChatPanel->setVisible(!m_aiChatPanel->isVisible());
             if (m_aiChatPanel->isVisible()) {
                 m_aiChatPanel->raise();
@@ -191,6 +195,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         // NOTE: the selection-model context connect lives further down, after `view` is created
         m_aiChatPanel = new Ai::AiChatPanel(this);
         addDockWidget(Qt::RightDockWidgetArea, m_aiChatPanel);
+        // the panel does not exist until an instance is clicked (ADR-0033)
+        m_aiChatPanel->setVisible(false);
+        QTimer::singleShot(0, this, [this]() { if (m_aiChatPanel) m_aiChatPanel->setVisible(false); });
 
         // ADR-0031: persistent, dismissible connect-nag until an endpoint is configured (annoying by design)
         if (APPLICATION->settings()->get("AiApiBaseUrl").toString().trimmed().isEmpty() ||
@@ -475,9 +482,13 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
                         auto* inst = APPLICATION->instances()->getInstanceById(id);
                         if (inst) {
                             m_aiChatPanel->setContextInstance(inst->name());
+                            // panel materializes only once an instance is chosen
+                            m_aiChatPanel->setVisible(true);
                         }
                     } else {
                         m_aiChatPanel->setContextInstance(QString());
+                        // deselected: the assistant disappears entirely again
+                        m_aiChatPanel->setVisible(false);
                     }
                 });
     }
