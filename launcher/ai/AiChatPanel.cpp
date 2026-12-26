@@ -388,7 +388,21 @@ void AiChatPanel::loadHistory()
         m_log->show();
     }
     m_log->clear();
-    appendMessage("system", tr("Conversation for %1.").arg(m_context.isEmpty() ? tr("launcher (no instance)") : m_context));
+
+    // LUMA gate: the assistant is locked until an instance is selected, so the
+    // AI always knows exactly which instance it manages (two identical
+    // instances would otherwise be ambiguous).
+    const bool locked = m_context.trimmed().isEmpty();
+    m_input->setEnabled(!locked);
+    m_sendButton->setEnabled(!locked);
+    m_input->setPlaceholderText(locked ? tr("Select an instance to start chatting")
+                                       : tr("Ask me about mods, or type / for commands"));
+    if (locked) {
+        appendMessage("system", tr("👆 Pick an instance on the left first — the assistant needs to know which instance it manages."));
+        return;
+    }
+
+    appendMessage("system", tr("Conversation for %1.").arg(m_context));
     if (m_history.isEmpty()) {
         appendMessage("ai", tr("Hey! I can search Modrinth/CurseForge, install mods, enable/disable or remove them, "
                                "import local files and create instances from modpacks. Try: \u201cinstall sodium\u201d"));
@@ -526,6 +540,11 @@ bool AiChatPanel::runSlashCommand(const QString& text)
 void AiChatPanel::onSendClicked()
 {
     if (m_busy) {
+        return;
+    }
+    // LUMA gate: never let a message through without instance context
+    if (m_context.trimmed().isEmpty()) {
+        appendMessage("system", tr("Pick an instance on the left first."));
         return;
     }
     const QString text = m_input->text().trimmed();

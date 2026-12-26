@@ -36,12 +36,12 @@ QString PrismAITheme::id()
 
 QString PrismAITheme::name()
 {
-    return QString("Citrine");
+    return QString("Prizzle");
 }
 
 QString PrismAITheme::tooltip()
 {
-    return QObject::tr("Citrine dark theme - grouped backgrounds, lime accent, rounded chrome");
+    return QObject::tr("Prizzle dark theme - grouped backgrounds, lime accent, rounded chrome");
 }
 
 QString PrismAITheme::qtTheme()

@@ -110,3 +110,11 @@ crystal like a prism, so it keeps the light-refraction identity while being
 its own name. New logo: hand-drawn SVG (dark tile, lime prism, refracted
 spectral beams, sparkle) per ADR-0021's no-AI-image-gen rule. Internal theme
 id stays `prism-ai` to avoid a migration break.
+
+## 68. Rebrand #2: "Prizzle" + shatter logo (2026-12-26)
+User rejected Citrine/Luma as too generic and coined PRIZZLE (P-R-I-Z-Z-L-E)
+on the spot. Logo concept: "the shatter moment" — a gem exploding on purpose,
+shards frozen mid-flight, in acid chartreuse #C6FF3D (a hue absent from every
+logo in training data). Hand-drawn SVG per ADR-0021. Also: the AI assistant
+panel now locks until an instance is selected (ADR-0033) so the AI always
+knows which instance it manages — fixes the two-identical-instances ambiguity.

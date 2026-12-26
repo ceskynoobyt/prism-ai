@@ -1,19 +1,48 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Citrine logo - hand-drawn vector (ADR-0021: no AI image gen, ever) -->
+<!-- Prizzle logo: "the shatter moment" - hand-drawn vector (ADR-0021: no AI gen, ever)
+     A gem exploding on purpose, shards frozen mid-flight. Palette: acid chartreuse
+     #C6FF3D - a hue that appears in no logo in the training data. -->
 <svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
-  <!-- app tile: grouped dark cell -->
-  <rect x="16" y="16" width="480" height="480" rx="112" fill="#15171c"/>
-  <rect x="16" y="16" width="480" height="480" rx="112" fill="none" stroke="#262a31" stroke-width="4"/>
-  <!-- incoming beam (dim) -->
-  <path d="M60 300 L200 300" stroke="#9aa0a9" stroke-width="10" stroke-linecap="round" opacity="0.55"/>
-  <!-- the prism: lime crystal triangle -->
-  <path d="M256 128 L372 328 L140 328 Z" fill="#9ed04c"/>
-  <!-- prism inner facet: darker lime for depth -->
-  <path d="M256 128 L372 328 L256 328 Z" fill="#7fb838"/>
-  <!-- refracted beams fanning out (spectral, stylized) -->
-  <path d="M330 250 L452 196" stroke="#9ed04c" stroke-width="12" stroke-linecap="round"/>
-  <path d="M336 274 L460 262" stroke="#d6e86a" stroke-width="12" stroke-linecap="round"/>
-  <path d="M340 298 L458 330" stroke="#f3db6c" stroke-width="12" stroke-linecap="round"/>
-  <!-- sparkle: the AI touch -->
-  <path d="M170 190 l8 22 l22 8 l-22 8 l-8 22 l-8 -22 l-22 -8 l22 -8 Z" fill="#eceef2"/>
+  <!-- tile: deep charcoal with a green undertone -->
+  <rect x="12" y="12" width="488" height="488" rx="120" fill="#0d1108"/>
+  <rect x="12" y="12" width="488" height="488" rx="120" fill="none" stroke="#1c2410" stroke-width="5"/>
+
+  <!-- the crack: white-hot fracture seams radiating from the core -->
+  <path d="M256 256 L368 144" stroke="#f4ffe0" stroke-width="7" stroke-linecap="round" opacity="0.9"/>
+  <path d="M256 256 L144 150" stroke="#f4ffe0" stroke-width="6" stroke-linecap="round" opacity="0.7"/>
+  <path d="M256 256 L390 300" stroke="#f4ffe0" stroke-width="6" stroke-linecap="round" opacity="0.75"/>
+  <path d="M256 256 L150 380" stroke="#f4ffe0" stroke-width="7" stroke-linecap="round" opacity="0.85"/>
+  <path d="M256 256 L250 108" stroke="#f4ffe0" stroke-width="6" stroke-linecap="round" opacity="0.6"/>
+
+  <!-- the core: acid-chartreuse gem shard, still burning -->
+  <path d="M256 210 L302 262 L268 316 L214 302 L206 246 Z" fill="#C6FF3D"/>
+  <path d="M256 210 L302 262 L262 258 Z" fill="#e8ff8a"/>
+  <path d="M214 302 L206 246 L240 258 Z" fill="#9ed428"/>
+
+  <!-- shards frozen mid-flight: flung outward at the moment of shatter -->
+  <!-- big shard, upper right -->
+  <path d="M382 122 L420 158 L376 186 Z" fill="#C6FF3D"/>
+  <path d="M382 122 L420 158 L394 150 Z" fill="#e8ff8a"/>
+  <!-- shard, left -->
+  <path d="M96 138 L148 156 L104 196 Z" fill="#9ed428"/>
+  <!-- shard, lower right -->
+  <path d="M400 320 L444 348 L396 380 Z" fill="#C6FF3D"/>
+  <!-- shard, lower left -->
+  <path d="M112 352 L166 344 L146 398 Z" fill="#7fae22"/>
+  <!-- shard, top -->
+  <path d="M228 62 L272 70 L246 112 Z" fill="#b8f032"/>
+
+  <!-- dust pixels scattering: the "never seen before" pixels -->
+  <rect x="330" y="210" width="10" height="10" fill="#C6FF3D"/>
+  <rect x="356" y="242" width="7" height="7" fill="#e8ff8a"/>
+  <rect x="182" y="118" width="8" height="8" fill="#9ed428"/>
+  <rect x="308" y="352" width="9" height="9" fill="#b8f032"/>
+  <rect x="168" y="292" width="7" height="7" fill="#C6FF3D"/>
+  <rect x="424" y="256" width="6" height="6" fill="#f4ffe0"/>
+  <rect x="92" y="252" width="6" height="6" fill="#e8ff8a"/>
+  <rect x="246" y="420" width="8" height="8" fill="#9ed428"/>
+
+  <!-- one beam escaping the shatter: refraction wins -->
+  <path d="M340 296 L462 398" stroke="#C6FF3D" stroke-width="9" stroke-linecap="round"/>
+  <path d="M340 296 L462 398" stroke="#f4ffe0" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
 </svg>
