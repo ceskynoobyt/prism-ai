@@ -193,6 +193,9 @@ public:
 
     void showInstanceContextMenu(const QPoint&);
 
+    // Prism AI fork: focus/open the assistant panel for a given instance
+    void focusAssistantPanel(const QString& instanceName);
+
     void updateMainToolBar();
 
     void updateLaunchButton();

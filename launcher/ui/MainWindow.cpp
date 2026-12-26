@@ -1851,6 +1851,17 @@ void MainWindow::changeEvent(QEvent* event)
     QMainWindow::changeEvent(event);
 }
 
+// Prism AI fork: open/focus the assistant panel scoped to one instance
+void MainWindow::focusAssistantPanel(const QString& instanceName)
+{
+    if (!m_aiChatPanel) {
+        return;
+    }
+    m_aiChatPanel->setContextInstance(instanceName);
+    m_aiChatPanel->setVisible(true);
+    m_aiChatPanel->raise();
+}
+
 void MainWindow::instanceActivated(QModelIndex index)
 {
     if (!index.isValid())

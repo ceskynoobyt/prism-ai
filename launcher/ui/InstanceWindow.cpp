@@ -43,7 +43,10 @@
 #include <QPushButton>
 #include <QScrollBar>
 #include <QTimer>
+#include <QVBoxLayout>
+#include <QLabel>
 
+#include "ui/MainWindow.h"
 #include "ui/widgets/PageContainer.h"
 
 #include "InstancePageProvider.h"
@@ -69,7 +72,66 @@ InstanceWindow::InstanceWindow(MinecraftInstance* instance, QWidget* parent) : Q
         m_container = new PageContainer(provider.get(), "console", this);
         m_container->setParentContainer(this);
         m_container->setSaveOnPageChange(true);
-        setCentralWidget(m_container);
+
+        // Prism AI fork: CurseForge-inspired hero banner above the page tabs —
+        // cover art, big name, version subline, prominent lime Launch, and an
+        // Ask-AI entry scoped to this exact instance (ADR-0033)
+        auto* central = new QWidget(this);
+        auto* vlay = new QVBoxLayout(central);
+        vlay->setContentsMargins(0, 0, 0, 0);
+        vlay->setSpacing(0);
+
+        auto* hero = new QWidget(central);
+        hero->setObjectName(QStringLiteral("InstanceHero"));
+        hero->setFixedHeight(140);
+        hero->setStyleSheet(QStringLiteral(
+            "QWidget#InstanceHero { background:#14161c; border-bottom:1px solid #262a31; }"
+            "QWidget#InstanceHero QLabel { background:transparent; border:none; }"));
+        auto* hlay = new QHBoxLayout(hero);
+        hlay->setContentsMargins(20, 14, 20, 14);
+        hlay->setSpacing(16);
+
+        auto* cover = new QLabel(hero);
+        cover->setFixedSize(96, 96);
+        cover->setPixmap(icon.pixmap(96));
+        cover->setAlignment(Qt::AlignCenter);
+        cover->setStyleSheet(QStringLiteral("background:#15171c; border:1px solid #262a31; border-radius:12px;"));
+        hlay->addWidget(cover);
+
+        auto* nameCol = new QVBoxLayout();
+        nameCol->setSpacing(4);
+        auto* nameLabel = new QLabel(hero);
+        nameLabel->setText(m_instance->name());
+        nameLabel->setStyleSheet(QStringLiteral("color:#eceef2; font-size:20px; font-weight:700;"));
+        nameCol->addWidget(nameLabel);
+        QString sub = m_instance->getStatusbarDescription();
+        const int cut = sub.indexOf(',');
+        auto* subLabel = new QLabel(hero);
+        subLabel->setText(cut > 0 ? sub.left(cut) : sub);
+        subLabel->setStyleSheet(QStringLiteral("color:#9aa0a9; font-size:12px;"));
+        nameCol->addWidget(subLabel);
+        nameCol->addStretch();
+        hlay->addLayout(nameCol, 1);
+
+        auto* askAiBtn = new QPushButton(tr("🤖 Ask AI"), hero);
+        askAiBtn->setToolTip(tr("Open the assistant scoped to this instance"));
+        askAiBtn->setStyleSheet(QStringLiteral(
+            "QPushButton { background:#1d2026; color:#9ed04c; border:1px solid #9ed04c;"
+            " border-radius:10px; padding:9px 18px; font-weight:600; }"
+            "QPushButton:hover { background:#243319; }"));
+        connect(askAiBtn, &QPushButton::clicked, this, [this]() {
+            for (QWidget* w : QApplication::topLevelWidgets()) {
+                if (auto* mw = qobject_cast<MainWindow*>(w)) {
+                    mw->focusAssistantPanel(m_instance->name());
+                    return;
+                }
+            }
+        });
+        hlay->addWidget(askAiBtn, Qt::AlignBottom);
+
+        vlay->addWidget(hero);
+        vlay->addWidget(m_container, 1);
+        setCentralWidget(central);
         setContentsMargins(0, 0, 0, 0);
     }
 
@@ -92,6 +154,11 @@ InstanceWindow::InstanceWindow(MinecraftInstance* instance, QWidget* parent) : Q
         m_launchButton->setToolTip(tr("Launch the instance"));
         m_launchButton->setPopupMode(QToolButton::MenuButtonPopup);
         m_launchButton->setMinimumWidth(80);  // HACK!!
+        m_launchButton->setProperty("prismProminent", true); // HIG: the one lime action
+        m_launchButton->setStyleSheet(QStringLiteral(
+            "QToolButton { background:#9ed04c; color:#131708; border:none; border-radius:10px;"
+            " padding:10px 22px; font-weight:700; font-size:14px; }"
+            "QToolButton:hover { background:#b2de6d; }"));
         horizontalLayout->addWidget(m_launchButton);
         connect(m_launchButton, &QPushButton::clicked, this, [this] { APPLICATION->launch(m_instance); });
 

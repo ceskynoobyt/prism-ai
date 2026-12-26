@@ -257,7 +257,13 @@ int InstanceView::contentWidth() const
 
 int InstanceView::itemWidth() const
 {
-    return m_itemWidth;
+    // Prism AI fork: the delegate paints variable-width bento cards — always
+    // layout with its REAL width (was hardcoded 148, causing card overlap)
+    QStyleOptionViewItem option;
+    option.widget = const_cast<InstanceView*>(this);
+    initViewItemOption(&option);
+    const int w = itemDelegate() ? itemDelegate()->sizeHint(option, QModelIndex()).width() : m_itemWidth;
+    return qMax(120, w);
 }
 
 void InstanceView::mousePressEvent(QMouseEvent* event)

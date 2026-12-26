@@ -1436,11 +1436,37 @@ void Application::performMainStartupAction()
 
         // test hook: render offscreen, dump a PNG of the main window, quit (PRISM_SHOT)
         const QString shotPath = qEnvironmentVariable("PRISM_SHOT");
+        const QString shotInst = qEnvironmentVariable("PRISM_SHOT_INSTANCE");
         if (!shotPath.isEmpty()) {
-            QTimer::singleShot(2500, this, [this, shotPath]() {
+            QTimer::singleShot(2500, this, [this, shotPath, shotInst]() {
                 QPixmap pix = m_mainWindow->grab();
                 const bool ok = pix.save(shotPath);
                 qDebug() << "<> Screenshot" << (ok ? "saved" : "FAILED") << shotPath;
+                if (!shotInst.isEmpty()) {
+                    // second shot: the instance window with the hero banner
+                    auto* inst = instances()->getInstanceById(shotInst);
+                    qDebug() << "<> shot hook instance" << shotInst << "found:" << (inst != nullptr);
+                    if (inst) {
+                        auto* iw = showInstanceWindow(inst);
+                        qDebug() << "<> shot hook instance window:" << (iw != nullptr);
+                        QTimer::singleShot(1200, this, [shotPath]() {
+                            for (QWidget* w : QApplication::topLevelWidgets()) {
+                                QWidget* hero = w->findChild<QWidget*>(QStringLiteral("InstanceHero"));
+                                if (hero && hero->window() == w) {
+                                    w->show();
+                                    qApp->processEvents();
+                                    const QString p2 = shotPath + ".inst.png";
+                                    if (w->grab().save(p2)) {
+                                        qDebug() << "<> Screenshot saved" << p2;
+                                    }
+                                    break;
+                                }
+                            }
+                            qApp->quit();
+                        });
+                        return;
+                    }
+                }
                 qApp->quit();
             });
         }
