@@ -63,6 +63,8 @@
 #include <QButtonGroup>
 #include <QFileDialog>
 #include <QHBoxLayout>
+#include <QVBoxLayout>
+#include <QTimer>
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QKeyEvent>
@@ -433,6 +435,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         connect(view, &InstanceView::groupStateChanged, APPLICATION->instances(), &InstanceList::on_GroupStateChanged);
         ui->horizontalLayout->addWidget(view);
     }
+
+    // Prism AI fork: replace the stock toolbars with a left sidebar rail
+    buildSidebar();
     // The cat background
     {
         // set the cat action priority here so you can still see the action in qt designer
@@ -751,7 +756,14 @@ void MainWindow::showInstanceContextMenu(const QPoint& pos)
 void MainWindow::updateMainToolBar()
 {
     ui->menuBar->setVisible(APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
-    ui->mainToolBar->setVisible(ui->menuBar->isNativeMenuBar() || !APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
+    // Prism AI fork: the sidebar rail replaces the toolbar — never let it re-show
+    const bool toolbarVisible = ui->menuBar->isNativeMenuBar()
+        ? false
+        : !APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool();
+    ui->mainToolBar->setVisible(toolbarVisible);
+    if (m_sidebar && !toolbarVisible) {
+        ui->mainToolBar->hide();
+    }
 }
 
 void MainWindow::updateLaunchButton()
@@ -1911,6 +1923,8 @@ void MainWindow::instanceChanged(const QModelIndex& current, [[maybe_unused]] co
         ui->actionLaunchInstance->setEnabled(m_selectedInstance->canLaunch());
 
         ui->actionKillInstance->setEnabled(m_selectedInstance->isRunning());
+        if (m_sidebarLaunchBtn) m_sidebarLaunchBtn->setEnabled(m_selectedInstance->canLaunch());
+        if (m_sidebarKillBtn) m_sidebarKillBtn->setEnabled(m_selectedInstance->isRunning());
         ui->actionExportInstance->setEnabled(m_selectedInstance->canExport());
         m_nameLabel->setText(m_selectedInstance->name());
         m_statusLeft->setText(m_selectedInstance->getStatusbarDescription());
@@ -2009,6 +2023,7 @@ void MainWindow::updateStatusCenter()
 // Actions that also require other conditions (e.g. a running instance) won't be changed.
 void MainWindow::setInstanceActionsEnabled(bool enabled)
 {
+    updateSidebarAvailability();  // Prism AI fork: keep rail in sync
     ui->actionEditInstance->setEnabled(enabled);
     ui->actionChangeInstGroup->setEnabled(enabled);
     ui->actionViewSelectedInstFolder->setEnabled(enabled);
@@ -2061,4 +2076,115 @@ void MainWindow::handleInstanceRename(const QString& before, const QString& afte
     if (syncGroup) {
         APPLICATION->instances()->setInstanceGroup(newID, origGroup);
     }
+}
+
+// ---- Prism AI fork: left sidebar rail (HIG sidebar + split view) ----
+// The stock toolbars get hidden; the rail is the new primary surface.
+void MainWindow::buildSidebar()
+{
+    auto hideToolbars = [this]() {
+        ui->mainToolBar->hide();
+        ui->instanceToolBar->hide();
+        ui->newsToolBar->hide();
+    };
+    hideToolbars();
+    // Qt can re-show a toolbar when later ctor code inserts widgets into it
+    QTimer::singleShot(0, this, hideToolbars);
+
+    m_sidebar = new QWidget(this);
+    m_sidebar->setObjectName("PrismSidebar");
+    m_sidebar->setFixedWidth(72);
+
+    auto* rail = new QVBoxLayout(m_sidebar);
+    rail->setContentsMargins(8, 12, 8, 12);
+    rail->setSpacing(8);
+
+    auto makeBtn = [this, rail](const QIcon& icon, const QString& tip,
+                                const std::function<void()>& fn) -> QToolButton* {
+        auto* btn = new QToolButton(m_sidebar);
+        btn->setIcon(icon);
+        btn->setIconSize(QSize(22, 22));
+        btn->setToolTip(tip);
+        btn->setAutoRaise(true);
+        btn->setProperty("railBtn", true);
+        connect(btn, &QToolButton::clicked, this, [fn]() { fn(); });
+        rail->addWidget(btn);
+        return btn;
+    };
+
+    // prominent primary action up top (HIG: one focal action)
+    auto* newBtn = makeBtn(APPLICATION->logo(), tr("Add a new instance"),
+                           [this]() { on_actionAddInstance_triggered(); });
+    newBtn->setProperty("prismProminent", true);
+
+    // flagship feature: AI assistant entry point on the rail too (was a toolbar action)
+    makeBtn(QIcon::fromTheme("star"), tr("AI Assistant (Ctrl+I)"),
+            [this]() {
+                if (!m_aiChatPanel) return;
+                m_aiChatPanel->setVisible(!m_aiChatPanel->isVisible());
+                if (m_aiChatPanel->isVisible()) m_aiChatPanel->raise();
+            });
+
+    rail->addSpacing(12);
+
+    m_sidebarLaunchBtn = makeBtn(QIcon::fromTheme("launch"), tr("Launch the selected instance"),
+                                 [this]() { on_actionLaunchInstance_triggered(); });
+    m_sidebarKillBtn = makeBtn(QIcon::fromTheme("status-bad"), tr("Kill the running instance"),
+                               [this]() { on_actionKillInstance_triggered(); });
+    m_sidebarEditBtn = makeBtn(QIcon::fromTheme("settings"), tr("Edit the selected instance"),
+                               [this]() { on_actionEditInstance_triggered(); });
+    m_sidebarFolderBtn = makeBtn(QIcon::fromTheme("viewfolder"), tr("Show the instance folder"),
+                                 [this]() { on_actionViewSelectedInstFolder_triggered(); });
+    m_sidebarExportBtn = makeBtn(QIcon::fromTheme("export"), tr("Export the selected instance"),
+                                 [this]() { on_actionExportInstance_triggered(); });
+
+    m_sidebarDeleteBtn = new QToolButton(m_sidebar);
+    m_sidebarDeleteBtn->setIcon(QIcon::fromTheme("delete"));
+    m_sidebarDeleteBtn->setIconSize(QSize(22, 22));
+    m_sidebarDeleteBtn->setToolTip(tr("Delete the selected instance"));
+    m_sidebarDeleteBtn->setAutoRaise(true);
+    m_sidebarDeleteBtn->setProperty("railBtn", true);
+    connect(m_sidebarDeleteBtn, &QToolButton::clicked, this, &MainWindow::on_actionDeleteInstance_triggered);
+    rail->addWidget(m_sidebarDeleteBtn);
+
+    rail->addStretch();
+
+    // settings + accounts at the bottom, like a real nav rail
+    makeBtn(QIcon::fromTheme("settings"), tr("Settings"),
+            [this]() { on_actionSettings_triggered(); });
+
+    auto* accountsBtn = new QToolButton(m_sidebar);
+    accountsBtn->setIcon(QIcon::fromTheme("accounts"));
+    accountsBtn->setIconSize(QSize(22, 22));
+    accountsBtn->setToolTip(tr("Accounts"));
+    accountsBtn->setAutoRaise(true);
+    accountsBtn->setProperty("railBtn", true);
+    connect(accountsBtn, &QToolButton::clicked, this, [this]() { ui->actionAccountsButton->trigger(); });
+    rail->addWidget(accountsBtn);
+
+    // split-view layout: rail flush left, grid to its right
+    auto* cl = ui->centralWidget->layout();
+    cl->setContentsMargins(0, 0, 0, 0);
+    auto* hl = qobject_cast<QHBoxLayout*>(ui->horizontalLayout);
+    if (hl) {
+        hl->insertWidget(0, m_sidebar);  // rail FIRST, then the grid follows
+    } else {
+        cl->addWidget(m_sidebar);
+    }
+    m_sidebar->raise();
+
+    // the rail must also reflect availability (enabled/disabled states)
+    updateSidebarAvailability();
+    m_sidebar->show();
+}
+
+void MainWindow::updateSidebarAvailability()
+{
+    const bool has = (m_selectedInstance != nullptr);
+    if (m_sidebarLaunchBtn) m_sidebarLaunchBtn->setEnabled(has);
+    if (m_sidebarKillBtn) m_sidebarKillBtn->setEnabled(has);
+    if (m_sidebarEditBtn) m_sidebarEditBtn->setEnabled(has);
+    if (m_sidebarFolderBtn) m_sidebarFolderBtn->setEnabled(has);
+    if (m_sidebarExportBtn) m_sidebarExportBtn->setEnabled(has && m_selectedInstance->canExport());
+    if (m_sidebarDeleteBtn) m_sidebarDeleteBtn->setEnabled(has);
 }
