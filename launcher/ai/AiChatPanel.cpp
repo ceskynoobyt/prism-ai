@@ -25,7 +25,8 @@
 #include <QLineEdit>
 #include <QNetworkReply>
 #include <QMessageBox>
-#include <QPlainTextEdit>
+#include <QListWidget>
+#include <QStyledItemDelegate>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QScrollArea>
@@ -37,19 +38,208 @@
 
 namespace Ai {
 
+// ---- Prism AI fork: real chat bubbles (ADR-0032) ----
+// Rich-text CSS in Qt ignores border-radius/margins, so bubbles are painted by
+// a custom delegate over a QListWidget — same trick as the instance cards.
+namespace chatbubble {
+constexpr int kRoleUser = 0;
+constexpr int kRoleAi = 1;
+constexpr int kRoleSystem = 2;
+constexpr int kRoleCard = 3;
+constexpr int kPad = 10;    // bubble inner padding
+constexpr int kRadius = 12; // bubble corner radius
+constexpr int kSideInset = 56; // keeps bubbles chat-width, not full-bleed
+constexpr int kGap = 3;     // vertical breathing room between rows
+constexpr int kEstWidth = 380; // width assumed by sizeHint (view clamps anyway)
+
+// Word-wrap helper shared by paint and sizeHint so heights always agree.
+QStringList wrapLines(const QFontMetrics& fm, const QString& text, int maxW)
+{
+    QStringList out;
+    for (const QString& para : text.split(QLatin1Char('\n'))) {
+        if (para.trimmed().isEmpty()) {
+            out << QString();
+            continue;
+        }
+        QString line;
+        for (const QString& word : para.split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+            const QString candidate = line.isEmpty() ? word : line + QLatin1Char(' ') + word;
+            if (line.isEmpty() || fm.horizontalAdvance(candidate) <= maxW) {
+                line = candidate;
+            } else {
+                out << line;
+                line = word;
+            }
+        }
+        if (!line.isEmpty()) {
+            out << line;
+        }
+    }
+    return out;
+}
+
+QFont bubbleFont(const QWidget* w)
+{
+    QFont f = w ? w->font() : QApplication::font();
+    return f;
+}
+
+// Bubble geometry for one row: side insets + wrapped text height.
+QRect bubbleRect(int rowW, int role, const QFont& f, const QString& text, int& lineCount)
+{
+    QFontMetrics fm(f);
+    const int inset = (role == kRoleUser) ? kSideInset : kGap;
+    const int avail = qMax(60, rowW - inset - kSideInset);
+    const QStringList lines = wrapLines(fm, text, avail - 2 * kPad);
+    lineCount = qMax(1, lines.size());
+    const int h = lines.size() * fm.lineSpacing() + 2 * kPad;
+    return QRect(inset, kGap, rowW - inset - kSideInset, h);
+}
+}  // namespace chatbubble
+
+class ChatBubbleDelegate : public QStyledItemDelegate
+{
+   public:
+    explicit ChatBubbleDelegate(QObject* parent) : QStyledItemDelegate(parent) {}
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
+    {
+        using namespace chatbubble;
+        QStyleOptionViewItem opt = option;
+        initStyleOption(&opt, index);
+        const QString role = index.data(Qt::UserRole).toString();
+        const QString text = opt.text;
+        const int roleIdx = (role == "user") ? kRoleUser
+                            : (role == "ai") ? kRoleAi
+                            : (role == "card") ? kRoleCard
+                                              : kRoleSystem;
+
+        painter->save();
+        painter->setClipRect(opt.rect);
+        painter->setRenderHint(QPainter::Antialiasing, true);
+
+        const QFont f = bubbleFont(opt.widget);
+        QFontMetrics fm(f);
+
+        if (roleIdx == kRoleSystem) {
+            // quiet centered caption, no bubble
+            painter->setFont(f);
+            painter->setPen(QColor("#7a808b"));
+            painter->drawText(opt.rect, Qt::AlignCenter | Qt::TextWordWrap, text);
+            painter->restore();
+            return;
+        }
+
+        int lines = 1;
+        QRect b = bubbleRect(opt.rect.width(), roleIdx, f, text, lines);
+        b.moveTo(opt.rect.topLeft() + QPoint(b.x(), b.y()));
+
+        const bool isCard = roleIdx == kRoleCard;
+        const bool err = index.data(Qt::UserRole + 3).toBool();
+
+        QColor bg = (roleIdx == kRoleUser) ? QColor("#3d5220")
+                                           : QColor("#22262e");
+        QColor fg = (roleIdx == kRoleUser) ? QColor("#e2f5c0") : QColor("#eceef2");
+        if (isCard) {
+            bg = QColor("#1b1d23");
+        }
+
+        painter->setBrush(bg);
+        painter->setPen(Qt::NoPen);
+        painter->drawRoundedRect(b, kRadius, kRadius);
+
+        if (isCard) {
+            // accent strip carries state (ADR-0005)
+            painter->setBrush(err ? QColor("#ff6b6b") : QColor("#9ed04c"));
+            painter->drawRect(b.adjusted(0, kPad, 2, -kPad));
+        }
+
+        // wrapped lines
+        painter->setFont(f);
+        const QStringList wrapped = wrapLines(fm, text, b.width() - 2 * kPad);
+        QRect content(b.left() + kPad + (isCard ? 3 : 0), b.top() + kPad, b.width() - 2 * kPad - 3, b.height() - 2 * kPad);
+        int y = content.top();
+        for (int i = 0; i < wrapped.size(); ++i) {
+            const QString& ln = wrapped[i];
+            if (isCard && i == 0) {
+                // card title: bold, full label
+                QFont bf = f;
+                bf.setBold(true);
+                painter->setFont(bf);
+                painter->setPen(QColor("#eceef2"));
+            } else if (isCard) {
+                painter->setFont(f);
+                painter->setPen(QColor("#9aa0a9"));
+            } else {
+                painter->setPen(fg);
+            }
+            painter->drawText(QRect(content.left(), y, content.width(), fm.lineSpacing()),
+                              Qt::AlignLeft | Qt::AlignVCenter, ln);
+            y += fm.lineSpacing();
+        }
+
+        painter->restore();
+    }
+
+    QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override
+    {
+        using namespace chatbubble;
+        QStyleOptionViewItem opt = option;
+        initStyleOption(&opt, index);
+        const QString role = index.data(Qt::UserRole).toString();
+        const int roleIdx = (role == "user") ? kRoleUser
+                            : (role == "ai") ? kRoleAi
+                            : (role == "card") ? kRoleCard
+                                              : kRoleSystem;
+        // measure against the real viewport so bubbles never exceed it
+        int w = kEstWidth;
+        if (auto* lw = qobject_cast<QListWidget*>(const_cast<QWidget*>(opt.widget))) {
+            w = qMax(220, lw->viewport()->width());
+        }
+        const QFont f = bubbleFont(opt.widget);
+        if (roleIdx == kRoleSystem) {
+            QFontMetrics fm(f);
+            return QSize(w, fm.lineSpacing() + 2 * kGap + 4);
+        }
+        int lines = 1;
+        QRect b = bubbleRect(w, roleIdx, f, opt.text, lines);
+        return QSize(w, b.height() + 2 * kGap + 2);
+    }
+};
+
 AiChatPanel::AiChatPanel(QWidget* parent) : QDockWidget(parent)
 {
     setWindowTitle(tr("AI Assistant"));
     setObjectName(QStringLiteral("aiChatPanel"));
     setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
+    // scoped chrome for the redesigned assistant panel (see PrismAITheme::appStyleSheet)
+    setStyleSheet(QStringLiteral(
+        "QDockWidget#aiChatPanel { background:#0f1014; border:none; }"
+        "QDockWidget#aiChatPanel::title { background:#14161c; color:#eceef2; font-weight:700;"
+        " padding:10px 14px; font-size:14px; }"
+        "QDockWidget#aiChatPanel QListWidget { background:#0f1014; border:none; }"
+        "QDockWidget#aiChatPanel QListWidget::item { border:none; margin:0; }"
+        "QDockWidget#aiChatPanel QLabel { background:#14161c; color:#9aa0a9; font-size:11px;"
+        " border:none; padding:6px 12px; border-radius:10px; margin:2px 8px; }"
+        "QDockWidget#aiChatPanel QLineEdit { background:#1b1d23; border:1px solid #2a2e36;"
+        " border-radius:18px; padding:9px 14px; min-height:22px; font-size:13px; }"
+        "QDockWidget#aiChatPanel QLineEdit:focus { border:1px solid #9ed04c; }"
+        "QDockWidget#aiChatPanel QPushButton { background:#9ed04c; color:#131708; border:none;"
+        " border-radius:18px; padding:9px 20px; font-weight:700; font-size:13px; }"
+        "QDockWidget#aiChatPanel QPushButton:hover { background:#b2de6d; }"
+        "QDockWidget#aiChatPanel QToolButton { background:transparent; border:none; color:#7a808b;"
+        " font-size:11px; padding:4px 8px; border-radius:8px; }"
+        "QDockWidget#aiChatPanel QToolButton:hover { background:#1b1d23; color:#eceef2; }"));
 
     auto* container = new QWidget(this);
     auto* layout = new QVBoxLayout(container);
     layout->setContentsMargins(8, 8, 8, 8);
 
-    m_log = new QPlainTextEdit(container);
-    m_log->setReadOnly(true);
+    m_log = new QListWidget(container);
     m_log->setFrameStyle(QFrame::NoFrame);
+    m_log->setSelectionMode(QAbstractItemView::NoSelection);
+    m_log->setSpacing(2);
+    m_log->setItemDelegate(new ChatBubbleDelegate(m_log));
     layout->addWidget(m_log, 1);
 
     m_statusLabel = new QLabel(container);
@@ -78,6 +268,11 @@ AiChatPanel::AiChatPanel(QWidget* parent) : QDockWidget(parent)
     connect(m_input, &QLineEdit::returnPressed, this, &AiChatPanel::onSendClicked);
 
     refreshMcpStatus();
+
+    // test hook: load history at boot for visual verification (PRISM_SHOT)
+    if (!qEnvironmentVariableIsEmpty("PRISM_SHOT")) {
+        loadHistory();
+    }
 }
 
 void AiChatPanel::appendMessage(const QString& who, const QString& text)
@@ -85,30 +280,52 @@ void AiChatPanel::appendMessage(const QString& who, const QString& text)
     if (text.trimmed().isEmpty()) {
         return;
     }
-    QString label;
-    QColor color;
-    if (who == "user") {
-        label = tr("You");
-        color = QColor(0x2e, 0x7d, 0x32);
-    } else if (who == "ai") {
-        label = tr("Assistant");
-        color = QColor(0x15, 0x65, 0xc0);
-    } else {
-        label = tr("System");
-        color = QColor(0x9e, 0x9e, 0x9e);
+    // Prism AI fork: chat bubbles (ADR-0032) — role travels in item data,
+    // ChatBubbleDelegate paints the rounded lime/cell bubbles.
+    auto* item = new QListWidgetItem(text);
+    item->setData(Qt::UserRole, who);  // "user" | "ai" | "system"
+    m_log->addItem(item);
+    m_log->scrollToItem(item);
+}
+
+// Prism AI fork: live assistant bubble (ADR-0032). One item owns the stream
+// (flagged in item data); every token updates its text and the delegate
+// repaints the bubble in place — no fragmented blocks, no HTML surgery.
+void AiChatPanel::renderStreamBubble()
+{
+    const QString body = m_accumulatedContent;
+    if (body.trimmed().isEmpty()) {
+        return;
     }
-    m_log->appendHtml(QString("<div style='margin:6px 2px;'><b style='color:%1;'>%2:</b> <span>%3</span></div>")
-                          .arg(color.name(), label.toHtmlEscaped(), text.toHtmlEscaped().replace("\n", "<br/>")));
+    constexpr int kStreamRole = Qt::UserRole + 1;
+    QListWidgetItem* item = nullptr;
+    if (m_log->count() > 0) {
+        item = m_log->item(m_log->count() - 1);
+        const bool streamMine = item && item->data(Qt::UserRole).toString() == QLatin1String("ai")
+                                && item->data(kStreamRole).toBool();
+        if (!streamMine) {
+            item = nullptr;
+        }
+    }
+    if (!item) {
+        item = new QListWidgetItem();
+        item->setData(Qt::UserRole, QLatin1String("ai"));
+        item->setData(kStreamRole, true);
+        m_log->addItem(item);
+    }
+    item->setText(body);
+    m_log->scrollToItem(item);
 }
 
 void AiChatPanel::appendSystemCard(const QString& title, const QString& body, bool isError)
 {
-    // rich inline card: quiet chrome, accent strip carries the state (ADR-0005)
-    const QString accent = isError ? "#c0392b" : "#7cb342";  // lime-family success accent
-    m_log->appendHtml(QString(
-                          "<div style='margin:6px 2px; border-left:3px solid %1; background:rgba(127,127,127,0.08);"
-                          "padding:6px 10px; border-radius:4px;'><b>%2</b><div style='color:#aaa;'>%3</div></div>")
-                          .arg(accent, title.toHtmlEscaped(), body.toHtmlEscaped().replace("\n", "<br/>")));
+    // rich inline card (ADR-0005): accent strip carries the state, painted by
+    // ChatBubbleDelegate — lime for success, red for errors
+    auto* item = new QListWidgetItem(title + QLatin1Char('\n') + body);
+    item->setData(Qt::UserRole, QLatin1String("card"));
+    item->setData(Qt::UserRole + 3, isError);
+    m_log->addItem(item);
+    m_log->scrollToItem(item);
 }
 
 void AiChatPanel::setStatus(const QString& status)
@@ -425,14 +642,14 @@ void AiChatPanel::sendRequest()
                                                               : delta.value("reasoning_content").toString();
                 if (!r.isEmpty()) {
                     m_reasoningBuffer += r;
-                    m_log->appendPlainText("[thinking] " + r);
+                    renderStreamBubble(); // live bubble, thinking included (ADR-0032)
                 }
                 continue;
             }
             const QString content = delta.value("content").toString();
             if (!content.isEmpty()) {
                 m_accumulatedContent += content;
-                m_log->appendPlainText(content);  // token-by-token display (ADR-0004)
+                renderStreamBubble();  // token-by-token live bubble (ADR-0004/0032)
             }
             for (const auto& tcValue : delta.value("tool_calls").toArray()) {
                 const QJsonObject tc = tcValue.toObject();
@@ -476,7 +693,8 @@ void AiChatPanel::handleReply()
         const QJsonObject delta =
             choicesArr.isEmpty() ? QJsonObject() : choicesArr.first().toObject().value("delta").toObject();
         if (!failed && !delta.value("content").toString().isEmpty()) {
-            m_log->appendPlainText(delta.value("content").toString());
+            m_accumulatedContent += delta.value("content").toString();
+            renderStreamBubble();
         }
     }
 

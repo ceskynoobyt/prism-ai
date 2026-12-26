@@ -16,7 +16,7 @@
 #include <QList>
 #include <QMap>
 
-class QPlainTextEdit;
+class QListWidget;
 class QLineEdit;
 class QPushButton;
 class QLabel;
@@ -60,6 +60,7 @@ class AiChatPanel : public QDockWidget
 
     void appendMessage(const QString& who, const QString& text);
     void appendSystemCard(const QString& title, const QString& body, bool isError = false);
+    void renderStreamBubble();
     void setStatus(const QString& status);
     void setUiEnabled(bool enabled);
     void sendRequest();
@@ -72,7 +73,7 @@ class AiChatPanel : public QDockWidget
     bool runSlashCommand(const QString& text);
     void probeCapability();
 
-    QPlainTextEdit* m_log = nullptr;
+    QListWidget* m_log = nullptr;
     QLabel* m_statusLabel = nullptr;
     QLineEdit* m_input = nullptr;
     QPushButton* m_sendButton = nullptr;

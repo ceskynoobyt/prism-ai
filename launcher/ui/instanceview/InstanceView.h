@@ -120,12 +120,13 @@ class InstanceView : public QAbstractItemView {
     visibilityFunction m_fVisibility;
 
     // geometry
-    int m_leftMargin = 5;
-    int m_rightMargin = 5;
-    int m_bottomMargin = 5;
-    int m_categoryMargin = 5;
-    int m_spacing = 5;
-    int m_itemWidth = 100;
+    // Prism AI fork: roomy card-grid geometry (cards are 148px wide)
+    int m_leftMargin = 24;
+    int m_rightMargin = 24;
+    int m_bottomMargin = 24;
+    int m_categoryMargin = 16;
+    int m_spacing = 20;
+    int m_itemWidth = 148;
     int m_currentItemsPerRow = -1;
     int m_currentCursorColumn = -1;
     mutable QCache<int, QRect> m_geometryCache;

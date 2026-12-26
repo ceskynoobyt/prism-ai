@@ -102,3 +102,11 @@ All decisions made during the grill session (2026-12-19). Source repo: upstream 
 6. **P2 full restyle**: Apple-HIG QSS pass over main window + instance windows + ALL dialogs incl. mod download dialog; lime accent; translucency best-effort (ADR-0003/0002)
 7. **P2 ship**: GitHub repo `ceskynoobyt/prism-ai` (public, GPL), CI for Linux + Windows builds, AppImage + Flatpak manifests, tag 1.0.0-alpha.1, README w/ MCP setup guide (ADR-0011/0012)
 8. **Gate**: headless MCP tests + tool-layer unit tests + user manual smoke test before tagging (ADR-0028)
+
+## 67. Rebrand: "Citrine" (2026-12-26)
+After alpha.6 shipped the bento/sidebar redesign, the user asked for a new
+name + hand-drawn icon. Chosen: **Citrine** — a lime-green gem that is also a
+crystal like a prism, so it keeps the light-refraction identity while being
+its own name. New logo: hand-drawn SVG (dark tile, lime prism, refracted
+spectral beams, sparkle) per ADR-0021's no-AI-image-gen rule. Internal theme
+id stays `prism-ai` to avoid a migration break.

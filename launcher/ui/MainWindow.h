@@ -245,6 +245,9 @@ public:
     void setSelectedInstanceById(const QString& id);
     void updateStatusCenter();
     void setInstanceActionsEnabled(bool enabled);
+    // Prism AI fork: left sidebar rail (HIG sidebar + split view)
+    void buildSidebar();
+    void updateSidebarAvailability();
 
     void runModalTask(Task* task);
     void instanceFromInstanceTask(InstanceTask* task);
@@ -278,4 +281,13 @@ public:
     Ai::AiChatPanel* m_aiChatPanel = nullptr;
 
     QDialog* m_crashDialog = nullptr;
+
+    // Prism AI fork: left sidebar rail (HIG sidebar + split view)
+    QWidget* m_sidebar = nullptr;
+    QToolButton* m_sidebarLaunchBtn = nullptr;
+    QToolButton* m_sidebarKillBtn = nullptr;
+    QToolButton* m_sidebarEditBtn = nullptr;
+    QToolButton* m_sidebarFolderBtn = nullptr;
+    QToolButton* m_sidebarExportBtn = nullptr;
+    QToolButton* m_sidebarDeleteBtn = nullptr;
 };
